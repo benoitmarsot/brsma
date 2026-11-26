@@ -1,4 +1,5 @@
 /db/db-config.properties
+/doc/hr_interview_questions.md
 .DS_Store
 /.venv/
 __pycache__/

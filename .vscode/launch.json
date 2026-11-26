@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run SMA API",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "module": "uvicorn",
+      "args": ["main:app", "--env-file", "${env:HOME}/.config/brsma/api.env"],
+      "cwd": "${workspaceFolder}/api",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Run SMA UI",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "cwd": "${workspaceFolder}/web",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Run Database Creator",
+      "type": "java",
+      "request": "launch",
+      "mainClass": "com.unbumpkin.utils.dbcreator.DatabaseCreator",
+      "classPaths": ["${env:HOME}/dev/java17/codechat/dbcreator/target/dbcreator-jar-with-dependencies.jar"],
+      "args": ["db/db-config.properties", "db/createDb.template.sql", "db/scripts"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "DBCREATOR_JAR": "${env:HOME}/dev/java17/codechat/dbcreator/target/dbcreator-jar-with-dependencies.jar"
+      },
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Run SMA UI + API",
+      "configurations": ["Run SMA UI", "Run SMA API"],
+      "stopAll": true
+    }
+  ]
+}

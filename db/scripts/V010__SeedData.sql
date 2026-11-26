@@ -1,0 +1,184 @@
+SET ROLE ${DB_SMA_USERNAME};
+SET search_path TO public;
+
+do $seed$
+declare
+    target record;
+    skill_uuid uuid;
+    active_revision integer;
+    latest record;
+    next_revision integer;
+begin
+    for target in
+        -- Append a higher version for a changed skill; never edit a shipped definition.
+        -- Keep a newline after each opening dollar quote so Database Creator does not substitute the JSON.
+        with definitions(skill_key, seed_version, definition) as (values
+            ('accounts.manage_account', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Find, create, update or archive an account or household.",
+                "required_inputs": ["account_reference", "requested_action"],
+                "tools": ["sma_list_accounts", "sma_get_account", "sma_list_households", "sma_get_household",
+                          "sma_create_account", "sma_update_account", "sma_create_household", "sma_update_household"],
+                "instructions": [
+                    "Resolve accounts and households by an explicit ID or by an unambiguous lookup; ask about ambiguous matches.",
+                    "Collect the name and tax status for a new account. Use the current version for any update or archival.",
+                    "Propose only one change at a time; do not report an ID or version for an uncommitted write."
+                ]
+            }$definition$::jsonb),
+            ('accounts.manage_sleeve', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Resolve an account and list, create, rename or archive its sleeves.",
+                "required_inputs": ["account_reference", "requested_action"],
+                "tools": ["sma_list_accounts", "sma_get_account", "sma_list_sleeves", "sma_get_sleeve",
+                          "sma_create_sleeve", "sma_update_sleeve"],
+                "instructions": [
+                    "Use the selected account if the user refers to it; otherwise resolve the account, asking if ambiguous.",
+                    "Ask for the sleeve name if missing. Retrieve the current version before applying an update.",
+                    "A proposed change needs user confirmation and is not committed."
+                ]
+            }$definition$::jsonb),
+            ('ledger.review_account', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review holdings, tax lots, transaction activity or audit metadata.",
+                "required_inputs": ["account_reference"],
+                "tools": ["sma_list_accounts", "sma_get_account", "sma_get_holdings", "sma_list_transactions",
+                          "sma_get_transaction", "sma_list_tax_lots", "sma_get_tax_lot", "sma_list_audit_events"],
+                "instructions": [
+                    "Use an explicit date range for activity summaries. State the range, ledger version, and any partial results.",
+                    "Use holdings for trade-date cash and positions, and tax lots for book basis. Never call them market values."
+                ]
+            }$definition$::jsonb),
+            ('ledger.lookup_equity_price', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Look up the latest Alpaca trade price for a US ticker, including as a reference for a mock sale.",
+                "required_inputs": ["account_reference", "symbol"],
+                "tools": ["sma_list_accounts", "sma_lookup_symbol_price"],
+                "instructions": [
+                    "Use the selected account if the user refers to it; otherwise resolve the account. Ask for the ticker if missing.",
+                    "Report the returned USD price, IEX feed, and trade timestamp. It is not a guaranteed execution price.",
+                    "For a mock sale, show the price separately as a reference, not as the price of a recorded fill."
+                ]
+            }$definition$::jsonb),
+            ('ledger.suggest_sale', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Suggest or check a mock sale of a held equity without posting a transaction.",
+                "required_inputs": ["account_reference", "sleeve_reference", "symbol", "quantity"],
+                "tools": ["sma_list_accounts", "sma_list_sleeves", "sma_suggest_sale"],
+                "instructions": [
+                    "Resolve the account and sleeve, and ask for the ticker and share quantity if missing.",
+                    "Call sma_suggest_sale with the quantity as a decimal string. State that it is an unpriced mock draft.",
+                    "Do not post it or use a write tool for a sale suggestion. No market order is placed."
+                ]
+            }$definition$::jsonb),
+            ('ledger.post_transaction', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Prepare a deposit, withdrawal, dividend, buy or sell ledger event only when asked to record it.",
+                "required_inputs": ["account_reference", "sleeve_reference", "trade_date", "event_type", "terms"],
+                "tools": ["sma_list_accounts", "sma_list_sleeves", "sma_get_sleeve", "sma_post_transaction"],
+                "instructions": [
+                    "Resolve the account and sleeve; collect all event-specific terms. Use decimal strings and require a known security ID.",
+                    "Do not infer missing amounts or trade terms. A buy or sell is a ledger event and does not place an order."
+                ]
+            }$definition$::jsonb),
+            ('ledger.post_transaction', 2, $definition$
+            {
+                "schema_version": 1,
+                "description": "Add an equity security by ticker, or prepare a deposit, withdrawal, dividend, buy or sell ledger event. Handles 'buy shares', 'add the security' and 'continue the buy' follow-ups, with no broker orders.",
+                "required_inputs": ["account_reference", "requested_action"],
+                "tools": ["sma_list_accounts", "sma_list_sleeves", "sma_get_sleeve", "sma_find_securities",
+                          "sma_lookup_equity_symbol", "sma_lookup_security_price", "sma_import_equity", "sma_post_transaction"],
+                "instructions": [
+                    "Resolve the named account and sleeve; verify they are active for a new posting. Keep terms the user already supplied, including in an earlier message if this is a follow-up. Do not repeat an older action the user did not ask to continue.",
+                    "For a ticker, use sma_find_securities to resolve its ledger ID rather than asking the user for an ID. Ask which security if ambiguous. Do not use an archived security for a buy.",
+                    "If a buy ticker is not registered, or the user requests adding an unregistered ticker, look up the exact ticker with sma_lookup_equity_symbol. For an active match, propose only sma_import_equity for confirmation. Never use an Alpaca asset ID as a ledger security ID.",
+                    "If the user only asks to add a security that already exists, report that it is registered and do not propose a buy.",
+                    "For a buy without actual fill terms, prepare a mock ledger buy for confirmation. Use today from context for an omitted date, zero for omitted fees, and sma_lookup_security_price for an omitted unit price. Use the returned decimal price exactly; ask for a manual price if unavailable. Never use the last trade as an actual fill or as the price for a past trade.",
+                    "Always preserve explicit date, price, quantity and fees. For other event types or actual fills, collect missing required terms instead of guessing. A buy or sell records a ledger event; it does not place an order."
+                ]
+            }$definition$::jsonb),
+            ('ledger.post_transaction', 3, $definition$
+            {
+                "schema_version": 1,
+                "description": "Prepare a buy by ticker with today's date, zero fees, and the latest Alpaca price as mock defaults. Also add securities by ticker or prepare other ledger events. Handles 'buy shares', 'add the security', and 'continue the buy'. No broker orders.",
+                "required_inputs": ["account_reference", "requested_action"],
+                "tools": ["sma_list_accounts", "sma_list_sleeves", "sma_get_sleeve", "sma_find_securities",
+                          "sma_lookup_equity_symbol", "sma_lookup_security_price", "sma_import_equity", "sma_post_transaction"],
+                "instructions": [
+                    "Resolve the account and sleeve; verify they are active for a new posting. Keep terms already supplied when the user asks to continue an earlier buy.",
+                    "For a mock buy, use sma_propose_equity_buy with the account, sleeve, ticker and quantity. Omit date, price and fees unless the user supplied them. Let the server look up the security and fill in missing terms before confirmation.",
+                    "If the buy tool reports security_not_registered, or the user explicitly asks to add a ticker, use exact ticker lookup and propose only the import of an active equity. If already registered and the user only asked to add it, report that without proposing a buy. Never use an Alpaca asset ID as a ledger security ID.",
+                    "If the mock buy tool asks for a manual price, ask for a price rather than using an earlier quote from chat.",
+                    "For other events and actual fills, collect missing required terms instead of guessing. For ticker-based postings, use sma_find_securities to resolve the ledger ID and ask if ambiguous. Do not post against an archived security. Posting never routes a broker order."
+                ]
+            }$definition$::jsonb),
+            ('ledger.reverse_transaction', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Look up a ledger event and propose reversing it.",
+                "required_inputs": ["account_reference", "transaction_reference", "reason"],
+                "tools": ["sma_list_accounts", "sma_list_transactions", "sma_get_transaction", "sma_reverse_transaction"],
+                "instructions": [
+                    "Look up the original transaction and ask for the reason if missing.",
+                    "A reversal does not delete the original transaction. Do not claim it committed before confirmation."
+                ]
+            }$definition$::jsonb)
+        ), shipped_definitions as (
+            select skill_key, definition from definitions
+            union all
+            -- The original API installer also shipped v1 with this shorter description.
+            select skill_key, jsonb_set(definition, '{description}',
+                to_jsonb('Prepare a deposit, withdrawal, dividend, buy or sell ledger event.'::text))
+            from definitions where skill_key = 'ledger.post_transaction' and seed_version = 1
+        ), releases as (
+            select distinct on (d.skill_key) d.*,
+                   array(select k.definition from shipped_definitions k where k.skill_key = d.skill_key) as known_definitions
+            from definitions d order by d.skill_key, d.seed_version desc
+        ), tenants as (
+            select tenant_id from core.account
+            union select tenant_id from core.ai_discussion
+            union select tenant_id from core.skill
+        )
+        select t.tenant_id, r.*
+        from tenants t cross join releases r
+        order by t.tenant_id, r.skill_key
+    loop
+        insert into core.skill (tenant_id, skill_key) values (target.tenant_id, target.skill_key)
+        on conflict (tenant_id, skill_key) do nothing returning id into skill_uuid;
+        next_revision := target.seed_version;
+        if not found then
+            select s.id, s.current_revision into skill_uuid, active_revision
+            from core.skill s where s.tenant_id = target.tenant_id and s.skill_key = target.skill_key
+            for update;
+            if active_revision is null then
+                continue;
+            end if;
+
+            select r.revision, r.seed_version into latest
+            from core.skill_revision r where r.tenant_id = target.tenant_id and r.skill_id = skill_uuid
+            order by r.revision desc limit 1;
+            if latest.revision <> active_revision or latest.seed_version >= target.seed_version then
+                continue;
+            end if;
+
+            -- Adopt old API-installed defaults only when the entire history matches shipped definitions.
+            if latest.seed_version is null and exists (
+                select 1 from core.skill_revision r where r.tenant_id = target.tenant_id and r.skill_id = skill_uuid
+                and (r.seed_version is not null or not (r.definition = any (target.known_definitions)))
+            ) then
+                continue;
+            end if;
+            next_revision := greatest(latest.revision + 1, target.seed_version);
+        end if;
+
+        insert into core.skill_revision (tenant_id, skill_id, revision, definition, published_by, seed_version)
+        values (target.tenant_id, skill_uuid, next_revision, target.definition, 'system:skills-seed', target.seed_version);
+        update core.skill set current_revision = next_revision where tenant_id = target.tenant_id and id = skill_uuid;
+    end loop;
+end;
+$seed$;
