@@ -1,0 +1,4 @@
+/db/db-config.properties
+.DS_Store
+/.venv/
+__pycache__/
