@@ -72,20 +72,6 @@ class LedgerRepository:
         """, security=security_id, cursor=cursor, limit=limit, symbol=symbol).mappings()
         return [SecurityLabel.model_validate(dict(row)) for row in rows]
 
-    def imported_equity(self, asset_id: UUID) -> SecurityLabel | None:
-        row = self._execute("""
-            SELECT id, symbol, name, status FROM core.security
-            WHERE tenant_id = :tenant AND alpaca_asset_id = :asset
-        """, asset=asset_id).mappings().one_or_none()
-        return None if row is None else SecurityLabel.model_validate(dict(row))
-
-    def insert_equity(self, asset_id: UUID, symbol: str, name: str, increment: Decimal, *, sector: str | None) -> None:
-        self._execute("""
-            INSERT INTO core.security (tenant_id, alpaca_asset_id, symbol, name, asset_class, quantity_increment, sector)
-            VALUES (:tenant, :asset, :symbol, :name, 'us_equity', :increment, :sector)
-            ON CONFLICT (tenant_id, alpaca_asset_id) WHERE alpaca_asset_id IS NOT NULL DO NOTHING
-        """, asset=asset_id, symbol=symbol, name=name, increment=increment, sector=sector)
-
     def holdings_for_symbol(self, sleeve_id: UUID, symbol: str) -> Sequence[RowMapping]:
         return self._execute("""
             SELECT security.id, security.symbol, security.name, security.status,

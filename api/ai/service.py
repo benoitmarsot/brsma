@@ -24,12 +24,21 @@ def confirmation_message(tool: str, result: Mapping[str, object]) -> str:
     name = result.get("name")
     if action in {"create", "update"} and resource in {"account", "household", "sleeve"} and isinstance(name, str):
         return f"{resource.capitalize()} {name} {action}d on {day}."
-    if operation == "import_equity":
+    if operation in {"import_equity", "import_catalog_equity"}:
         return f"Security {result['symbol']} is registered as of {day}."
     if operation == "post_transaction":
         return f"Ledger {result['type']} transaction {result['id']} posted on {day}."
     if operation == "reverse_transaction":
         return f"Ledger transaction {result['reverses_id']} reversed on {day} (reversal {result['id']})."
+    if operation == "preview_rebalance":
+        rows = result["results"]
+        assert isinstance(rows, list)
+        ids = [row["proposal"]["id"] for row in rows if row["status"] == "SUCCEEDED"]
+        note = f" Proposal IDs: {', '.join(ids)}." if ids else ""
+        return (
+            f"Rebalance simulation on {day}: {len(ids)} saved, {len(rows) - len(ids)} failed. "
+            f"No cash or orders posted.{note}"
+        )
     return f"{operation.replace('_', ' ').capitalize()} completed on {day}."
 
 

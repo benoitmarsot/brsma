@@ -127,6 +127,107 @@ begin
                     "Look up the original transaction and ask for the reason if missing.",
                     "A reversal does not delete the original transaction. Do not claim it committed before confirmation."
                 ]
+            }$definition$::jsonb),
+            ('portfolio.manage_models', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review model families and target allocations; create, edit, archive, or publish a model version.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_models", "sma_get_model", "sma_list_model_versions", "sma_get_model_version",
+                          "sma_create_model", "sma_update_model", "sma_create_model_version",
+                          "sma_update_model_version", "sma_publish_model_version",
+                          "sma_list_accounts", "sma_find_securities"],
+                "instructions": [
+                    "Resolve model families and versions before proposing a change. Ask if a match is ambiguous.",
+                    "Use a registered ledger security UUID, never a ticker or an Alpaca asset ID, in each security allocation. Resolve tickers within an account context.",
+                    "Use decimal fractions for weights and tolerances. Publishing requires an explicit cash allocation and weights totaling 1. Do not invent missing allocations or tolerances.",
+                    "Draft edits replace all allocations and need the current version. Publishing is a separate confirmation, does not assign a model and does not trade."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.manage_models', 2, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review, create, or archive target models; continue defining allocations on an existing model, edit its drafts, or publish a version.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_models", "sma_get_model", "sma_list_model_versions", "sma_get_model_version",
+                          "sma_create_model", "sma_update_model", "sma_create_model_version",
+                          "sma_update_model_version", "sma_publish_model_version",
+                          "sma_list_accounts", "sma_find_securities_by_symbols"],
+                "instructions": [
+                    "When the user asks to continue defining a model, keep the name, weights, tolerance, and account the user supplied. Resolve the existing model by name; do not propose creating another model. If the model is missing or ambiguous, explain that before proposing anything.",
+                    "Resolve all allocation tickers together with sma_find_securities_by_symbols using the selected or named account. Use only a verified registered ledger ID. If any ticker is missing, ambiguous, or has_more is true, stop and identify what must be resolved. Do not silently drop positions.",
+                    "Use decimal fractions for weights and tolerances. If the user assigns the remainder to a named asset, apply it using the supplied weights. Publishing requires an explicit cash allocation and weights totaling 1.",
+                    "Draft edits replace all allocations and need the current version. Propose only the requested draft change; publishing is a separate confirmation and does not assign the model or trade."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.manage_models', 3, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review, create, or archive target models; continue defining allocations on an existing model, edit its drafts, or publish a version. Resolve or import missing tickers directly through the securities catalog.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_models", "sma_get_model", "sma_list_model_versions", "sma_get_model_version",
+                          "sma_create_model", "sma_update_model", "sma_create_model_version",
+                          "sma_update_model_version", "sma_publish_model_version",
+                          "sma_find_catalog_symbols", "sma_lookup_catalog_equity", "sma_import_catalog_equity"],
+                "instructions": [
+                    "When continuing a model, keep the name, weights, and tolerance the user supplied. Resolve the existing model; do not propose creating another one.",
+                    "Resolve all allocation tickers together with sma_find_catalog_symbols. Do not ask for an account. Use only a verified active ledger security UUID. Ask about ambiguous results and never silently omit an allocation.",
+                    "For a missing ticker, look up the exact symbol on Alpaca with sma_lookup_catalog_equity. For an active exact match, propose only sma_import_catalog_equity for confirmation. After confirmation, resolve the catalog IDs again when the user asks to continue. Never use an Alpaca asset ID as a model allocation ID.",
+                    "Use decimal fractions for weights and tolerances. Apply a remainder only as directed by the user. Publishing requires an explicit cash allocation and weights totaling 1.",
+                    "Draft edits replace all allocations and need the current version. Publishing is a separate confirmation and does not assign the model or trade."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.manage_catalog', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Browse the tenant securities catalog, look up or import an equity from Alpaca, edit security metadata, or archive and reactivate a catalog entry without an account.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_catalog_securities", "sma_find_catalog_symbols", "sma_get_catalog_security",
+                          "sma_lookup_catalog_equity", "sma_import_catalog_equity", "sma_update_catalog_security"],
+                "instructions": [
+                    "Check the tenant catalog first. No account is needed. Ask about ambiguous ticker matches rather than guessing.",
+                    "For a requested import of a missing ticker, look up the exact symbol on Alpaca and propose importing only an active exact match. Import does not trade.",
+                    "For metadata updates or archival, read the current catalog version and preserve any fields the user did not ask to change. Archiving requires no open positions and never deletes past references.",
+                    "Propose only one change at a time and wait for confirmation."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.configure_account', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review a sleeve's model assignments and account buy restrictions; pin a published model or manage restrictions.",
+                "required_inputs": ["account_reference", "requested_action"],
+                "tools": ["sma_list_accounts", "sma_list_sleeves", "sma_list_models", "sma_list_model_versions",
+                          "sma_list_model_assignments", "sma_assign_model", "sma_find_securities",
+                          "sma_list_restrictions", "sma_get_restriction", "sma_create_restriction", "sma_update_restriction"],
+                "instructions": [
+                    "Use the selected account if requested, or resolve the account and sleeve by unambiguous records.",
+                    "Pin only a published version of an active model. Explain that reassignment does not trade and does not follow future publications automatically.",
+                    "Restrictions are account-wide and buy-only. Use a ledger security UUID for SECURITY; use a canonical code for SECTOR or ESG_TAG.",
+                    "Read the current restriction version before proposing an edit or status change. Confirm only one change at a time."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.review_drift', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Read current priced account NAV, sleeve allocations, model drift, and the effect of buy restrictions.",
+                "required_inputs": ["account_reference"],
+                "tools": ["sma_list_accounts", "sma_get_drift"],
+                "instructions": [
+                    "Resolve the requested account and call sma_get_drift. Never substitute ledger cost basis or old quotes for NAV.",
+                    "Distinguish pinned master weights from effective targets. Report the ledger version and price snapshot time, and call out unassigned, zero-NAV, restricted, and unmodeled positions."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.preview_rebalance', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Request a saved rebalance simulation, with optional hypothetical cash flows, or review an existing rebalance proposal. Does not route orders.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_accounts", "sma_preview_rebalance", "sma_get_rebalance_proposal"],
+                "instructions": [
+                    "Resolve requested accounts. Collect the lot method (FIFO, LIFO or HIFO) before proposing a new simulation. Only include explicitly requested hypothetical cash flows as signed decimal strings.",
+                    "Saving a simulation requires confirmation. Never post cash, trade, or route orders to support a simulation.",
+                    "When reviewing a saved proposal, use its exact ID from the user or a confirmed system message. Report expiry, unresolved constraints and compliance not evaluated. Never call it executable."
+                ]
             }$definition$::jsonb)
         ), shipped_definitions as (
             select skill_key, definition from definitions

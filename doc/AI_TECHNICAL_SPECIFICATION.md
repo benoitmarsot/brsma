@@ -182,20 +182,28 @@ External hosts can compose these tools without loading the BR-SMA skill definiti
 
 ## 3. Shared portfolio tools and write controls
 
-The initial catalog maps to the existing [Accounts operations](../api/accounts/controller.py)
-and [Ledger operations](../api/ledger/controller.py). Both groups share `/mcp`;
-each tool calls the shared application operation directly.
+The [Accounts](../api/accounts/controller.py), [Ledger](../api/ledger/controller.py),
+and [Phase 2 portfolio](../api/portfolio) operations share `/mcp`.
+Each tool calls the same application service as the API.
 
 | Group | Tool names | Required scope |
 | --- | --- | --- |
 | Accounts | `sma_list_accounts`, `sma_get_account`, `sma_list_households`, `sma_get_household`, `sma_list_sleeves`, `sma_get_sleeve` | `accounts:read` |
 | Accounts | `sma_create_account`, `sma_update_account`, `sma_create_household`, `sma_update_household`, `sma_create_sleeve`, `sma_update_sleeve` | `accounts:write` |
 | Ledger | `sma_get_holdings`, `sma_list_transactions`, `sma_get_transaction`, `sma_list_tax_lots`, `sma_get_tax_lot` | `ledger:read` |
-| Ledger | `sma_find_securities`, `sma_lookup_equity_symbol`, `sma_lookup_security_price`, `sma_lookup_symbol_price` | `ledger:read` |
+| Ledger | `sma_find_securities`, `sma_find_securities_by_symbols`, `sma_lookup_equity_symbol`, `sma_lookup_security_price`, `sma_lookup_symbol_price` | `ledger:read` |
 | Ledger | `sma_suggest_sale` | `ledger:read` |
 | Ledger | `sma_import_equity`, `sma_post_transaction` | `ledger:write` |
 | Ledger | `sma_reverse_transaction` | `ledger:reverse` |
 | Ledger | `sma_list_audit_events` | `audit:read` |
+| Tenant securities catalog | `sma_list_catalog_securities`, `sma_find_catalog_symbols`, `sma_get_catalog_security`, `sma_lookup_catalog_equity` | `ledger:read` |
+| Tenant securities catalog | `sma_import_catalog_equity`, `sma_update_catalog_security` | `ledger:write` |
+| Models | `sma_list_models`, `sma_get_model`, `sma_list_model_versions`, `sma_get_model_version` | `accounts:read` |
+| Models | `sma_create_model`, `sma_update_model`, `sma_create_model_version`, `sma_update_model_version`, `sma_publish_model_version` | `accounts:write` |
+| Portfolio setup | `sma_list_model_assignments`, `sma_list_restrictions`, `sma_get_restriction` | `accounts:read` |
+| Portfolio setup | `sma_assign_model`, `sma_create_restriction`, `sma_update_restriction` | `accounts:write` |
+| Valuation | `sma_get_drift`, `sma_get_rebalance_proposal` | `accounts:read` and `ledger:read` |
+| Rebalance | `sma_preview_rebalance` | `accounts:write` and `ledger:read` |
 
 - **Accounts:** Use UUIDs for detail calls and `limit`/`cursor` for lists.
   Sleeve operations are scoped to `account_id`. Creates take a typed `payload`;
@@ -231,8 +239,19 @@ each tool calls the shared application operation directly.
   and caller permit all three operations. If the ticker is not registered,
   it proposes importing an active exact match when the skill and caller
   also permit lookup and import. The tool never writes to the ledger.
-  Don't add tools for models, market
-  valuations, or orders until their application operations exist.
+- **Phase 2:** The assistant uses published starter skills for models, sleeve
+  assignments and restrictions, drift, and rebalance previews. Preview
+  creation is a confirmed write in chat because it saves an immutable
+  proposal. It is not approval to post cash or orders. Model edits and
+  restriction updates use `expected_version`. MCP callers provide a stable
+  `idempotency_key` for creates, publishing, assignments, and preview creation.
+  Large drift or proposal results may exceed the assistant's result limit;
+  review the full results in the workspace or through the API.
+  Model drafts resolve up to 20 exact tickers in one lookup using
+  `sma_find_catalog_symbols` without an account. Missing and ambiguous matches
+  are reported per ticker; the assistant does not drop them from a draft. An
+  Alpaca import requires a separate confirmation before the user continues
+  defining the model. MCP clients supply an `idempotency_key` for catalog imports.
 
 Reuse account and ledger services and their permission semantics. Validate
 UUIDs, operation inputs, date ranges, and sizes; reject unknown fields.
@@ -352,8 +371,10 @@ If data is missing, denied, incomplete, or stale, say so explicitly.
 
 Use the existing API problem envelope for errors before streaming starts; send
 a sanitized error code and request ID afterward. Bound prompt size, conversation
-context, output tokens, tool calls, concurrency, and elapsed time. Start with
-at most six tool calls and 45 seconds per turn. Cancel outstanding work on
+context, output tokens, tool calls, concurrency, and elapsed time. The main
+workflow allows up to 50 model requests and 40 tool calls per turn. The skill
+router has a separate one-request limit, and the turn still has a 45-second
+timeout. Cancel outstanding work on
 disconnect where supported, with provider and database timeouts as a backstop.
 Cancellation stops further steps; it does not roll back a committed write.
 

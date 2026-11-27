@@ -25,16 +25,16 @@ from api_errors import Problem
 from auth import Principal, require_scope
 from ledger import TRANSACTIONS_PATH
 from ledger.alpaca import EquityImport, EquityMatch, EquityPrice, latest_equity_price, lookup_equity
-from ledger.alpha_vantage import lookup_sector
 from ledger.dto import (
     AuditEvent, AuditEventsPage, Buy, Dividend, DisposalFields, Holding, HoldingPeriod,
     HoldingsPage, HoldingsQuery, LedgerCursor, LotDisposalRecord, PageQuery, Posting,
-    PositiveUnits, ReversalRequest, SaleSuggestion, SecurityLabel, SecurityLabelsPage, Sell, TaxLot,
+    PositiveUnits, ReversalRequest, SaleSuggestion, SecurityLabel, SecurityLabelsPage, SecurityLookup, Sell, TaxLot,
     TaxLotDetail, TaxLotRecord, TaxLotsPage, TaxLotsQuery,
     TransactionFields, TransactionFilters, TransactionRecord, TransactionResponse, TransactionsPage,
     Withdrawal,
 )
 from ledger.repository import LedgerRepository
+from portfolio.catalog import SecurityCatalog
 
 
 _LOG = logging.getLogger(__name__)
@@ -193,6 +193,12 @@ class LedgerService:
             rows = self.repo.security_labels(limit + 1, cursor, security_id, symbol=symbol)
         return SecurityLabelsPage(items=rows[:limit], next_cursor=rows[limit - 1].id if len(rows) > limit else None)
 
+    def find_security_symbols(self, symbols: builtins.list[str]) -> SecurityLookup:
+        require_scope(self.principal, "ledger:read")
+        with self.repo.session.begin():
+            self._account()
+            return SecurityCatalog(self.repo.session, self.principal, self.request_id).find_symbols(symbols)
+
     def lookup_equity_symbol(self, symbol: str) -> EquityMatch:
         require_scope(self.principal, "ledger:read")
         with self.repo.session.begin():
@@ -218,31 +224,8 @@ class LedgerService:
         require_scope(self.principal, "ledger:write")
         with self.repo.session.begin():
             self._account()
-            existing = self.repo.imported_equity(payload.asset_id)
-        if existing is not None:
-            if existing.symbol != payload.symbol:
-                raise Problem(409, "SYMBOL_CHANGED", "This Alpaca asset is already registered under another symbol.")
-            if existing.status != "ACTIVE":
-                raise Problem(409, "SECURITY_ARCHIVED", "The imported security is archived.")
-            return existing
-        match = lookup_equity(payload.symbol)
-        if (match.symbol, match.asset_id) != (payload.symbol, payload.asset_id):
-            raise Problem(409, "SYMBOL_CHANGED", "The symbol match changed. Look up the symbol again.")
-        if match.status != "active":
-            raise Problem(409, "INACTIVE_EQUITY", "Only active Alpaca equities can be imported.")
-        increment = Decimal("0.000000000001") if match.fractionable else Decimal(1)
-        try:
-            sector = lookup_sector(match.symbol)
-        except Problem as exc:
-            _LOG.warning("Equity sector enrichment failed: symbol=%s code=%s", match.symbol, exc.code)
-            sector = _UNKNOWN_SECTOR if exc.code == "ALPHA_VANTAGE_ACCESS_LIMITED" else None
-        with self.repo.session.begin():
-            self.repo.insert_equity(match.asset_id, match.symbol, match.name, increment, sector=sector)
-            result = self.repo.imported_equity(match.asset_id)
-            assert result is not None
-            if result.symbol != payload.symbol or result.status != "ACTIVE":
-                raise Problem(409, "SECURITY_IMPORT_CONFLICT", "The existing security does not match the active symbol.")
-            return result
+        catalog = SecurityCatalog(self.repo.session, self.principal, self.request_id, audit_context=self.audit_context)
+        return SecurityLabel.model_validate(catalog.import_equity(payload).model_dump())
 
     def suggest_sale(self, sleeve_id: UUID, symbol: str, quantity: str) -> SaleSuggestion:
         require_scope(self.principal, "ledger:read")
@@ -507,6 +490,10 @@ class LedgerService:
             lot = opened[0]
             effects.lot_deltas.append((lot.id, -lot.remaining_quantity, -lot.remaining_cost_basis))
         elif original.type == "SELL":
+            assert original.security_id is not None
+            security = self.repo.find_security(original.security_id)
+            if security is not None and security["status"] == "ARCHIVED":
+                raise Problem(409, "SECURITY_ARCHIVED", "Reactivate the security before reversing this sale.")
             if sum((item.quantity for item in details.disposals), _ZERO) != original.quantity:
                 self._reconciliation_failed("original sale disposals")
             if sum((item.net_proceeds for item in details.disposals), _ZERO) != -effects.cash:

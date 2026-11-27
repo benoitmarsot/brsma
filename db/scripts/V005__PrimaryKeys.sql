@@ -30,6 +30,9 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'model_assignment_pkey') THEN
         ALTER TABLE core.model_assignment ADD CONSTRAINT model_assignment_pkey PRIMARY KEY (id);
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'rebalance_proposal_pkey') THEN
+        ALTER TABLE core.rebalance_proposal ADD CONSTRAINT rebalance_proposal_pkey PRIMARY KEY (id);
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ledger_transaction_pkey') THEN
         ALTER TABLE core.ledger_transaction ADD CONSTRAINT ledger_transaction_pkey PRIMARY KEY (id);
     END IF;

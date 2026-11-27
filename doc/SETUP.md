@@ -97,6 +97,52 @@ and an account context. External MCP clients can call
 - The account endpoints do not implement sleeve delegation or order routing.
   Once orders are supported, archival must also check for active orders.
 
+### Phase 2 valuation and rebalance previews
+
+1. Reapply the database scripts with **Run Database Creator** to install the
+   proposal table and the guards that protect published model weights.
+2. Configure the Alpaca paper credentials described under
+   [Mock equity transactions](#mock-equity-transactions). Phase 2 uses USD
+   prices from Alpaca's latest IEX trades. Set `SMA_PRICE_MAX_AGE_SECONDS` in
+   the API environment to a positive integer (default `86400`). Prices older
+   than this limit, including after a long market closure, fail the affected
+   calculation rather than falling back to zero or cost basis.
+3. Use **Securities** to browse the tenant catalog, look up missing tickers on
+   Alpaca, import them, and edit names, sectors, ESG tags, or archival status.
+   The catalog doesn't require an account. **Models** uses it directly and
+   offers the same lookup and import from the draft editor. Importing adds a
+   security only; save the draft separately. Catalog reads need `ledger:read`;
+   imports and metadata changes need `ledger:write`. A security with open
+   holdings cannot be archived.
+4. Use **Models** in the workspace or `/api/v1/models` in `/docs` to create a
+   model and a draft version.
+   Include an explicit `CASH` allocation, even for a zero cash target, and
+   weights that total `"1.000000000000"`. Reference the UUIDs of imported
+   securities. Publish the draft, then pin it via the sleeve's
+   **Assignments** tab (`model-assignments`). Use **Restrictions** to set
+   account-wide buy restrictions.
+   All Phase 2 POSTs require `Idempotency-Key` (24-hour replay); PATCH requires
+   `If-Match` using the current `ETag`. Model and restriction setup uses
+   `accounts:read` for reads and `accounts:write` for changes.
+5. Open **Drift** on an account, or read `/api/v1/accounts/{account_id}/drift`
+   with `accounts:read` and `ledger:read`. Use **Rebalance** in the workspace
+   or submit `/api/v1/rebalance/preview` with `accounts:write` and
+   `ledger:read`. Send `account_ids` and `lot_method` (`FIFO`, `LIFO`, or `HIFO`).
+   Optionally send `net_cash_flows` as a map from account UUIDs to signed
+   dollar strings. The response has a success or error per account. Read a
+   saved proposal at `/api/v1/rebalance/proposals/{proposal_id}` as its creator
+   with `accounts:read` and `ledger:read`.
+
+Rebalance proposals expire after 15 minutes; neither creating nor reading one
+changes the ledger or places a trade. A saved proposal can be opened by UUID.
+After a chat confirmation, use **Open proposal** to see it in the workspace.
+
+The built-in assistant needs the [database-backed starter skills](#database-backed-portfolio-workflows)
+and the same scopes as the corresponding API operations. It asks for confirmation
+before saving a preview or changing configuration. External MCP clients use the
+same tools with `mcp:use`, the operation's scopes, and an `idempotency_key` for
+POST-equivalent operations. MCP does not depend on the built-in skill seed.
+
 ## Start local Keycloak (macOS)
 
 Open Docker Desktop and wait for Docker to start. Then restart the existing
@@ -279,7 +325,7 @@ and `accounts:write` can confirm the proposed write in the panel.
 
 1. Update the API code, then run **Run Database Creator** in VS Code. It applies the
    [schema scripts](../db/scripts/) in numeric order, including
-   [the skill seed](../db/scripts/V009__SeedData.sql). Skill management is
+   [the skill seed](../db/scripts/V010__SeedData.sql). Skill management is
    database-only. The seed covers tenants with an existing account,
    discussion, or skill; for a new tenant, run it again after creating its
    first account or discussion. Existing discussions are unchanged.

@@ -13,13 +13,13 @@ export function Help({ label, children }: { label: string; children: ReactNode }
 
 export function Field({ label, help, children }: {
   label: string;
-  help: string;
+  help?: string;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
   return (
     <div className="field">
-      <div className="field-label"><label htmlFor={id}>{label}</label><Help label={label}>{help}</Help></div>
+      <div className="field-label"><label htmlFor={id}>{label}</label>{help && <Help label={label}>{help}</Help>}</div>
       {children(id)}
     </div>
   );
@@ -27,10 +27,10 @@ export function Field({ label, help, children }: {
 
 export function Panel({ title, description, children }: {
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
 }) {
-  return <section className="panel"><h2>{title}</h2><p className="muted">{description}</p>{children}</section>;
+  return <section className="panel"><h2>{title}</h2>{description && <p className="muted">{description}</p>}{children}</section>;
 }
 
 export function message(error: unknown) {

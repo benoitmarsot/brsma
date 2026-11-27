@@ -252,15 +252,17 @@ class AccountRepository:
             self._key_params(principal, key, path),
         ).mappings().one()
 
-    def complete_create(self, principal: str, key: str, response: str, *, path: str = ACCOUNTS_PATH) -> None:
+    def complete_create(
+        self, principal: str, key: str, response: str, *, path: str = ACCOUNTS_PATH, status: int = 201,
+    ) -> None:
         self.session.execute(
             text("""
                 UPDATE core.idempotency_key
-                SET status = 'COMPLETED', response_status = 201, response_body = CAST(:response AS jsonb),
+                SET status = 'COMPLETED', response_status = :status, response_body = CAST(:response AS jsonb),
                     completed_at = statement_timestamp(),
                     expires_at = statement_timestamp() + interval '24 hours'
                 WHERE tenant_id = :tenant AND principal_id = :principal
                   AND http_method = 'POST' AND request_path = :path AND idempotency_key = :key
             """),
-            {**self._key_params(principal, key, path), "response": response},
+            {**self._key_params(principal, key, path), "response": response, "status": status},
         )

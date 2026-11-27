@@ -13,9 +13,14 @@ from a conversation.
 - **Record and review activity:** Post deposits, withdrawals, dividends, buys,
   and sells. Review cash, holdings, tax lots, transaction history, and audit
   events. Reverse transactions without deleting the original record.
-- **Look up US equities:** Optionally use Alpaca to look up tickers and prefill
-  mock trade prices, and Alpha Vantage to enrich imported securities with sector
-  data.
+- **Manage the securities catalog:** Look up missing US equities on Alpaca,
+  import them for use in models and accounts, and update sector and ESG
+  metadata without touching holdings or placing trades.
+- **Evaluate model drift and preview rebalances:** Use the workspace to publish
+  models, pin a model version to a sleeve, and simulate trades against a fresh
+  price snapshot. The same operations are available through the API, assistant,
+  and MCP. Previews never post cash or orders. See
+  [Phase 2 setup](doc/SETUP.md#phase-2-valuation-and-rebalance-previews).
 
 **Posting a buy or sell records a ledger event; it does not place a broker order.**
 Trade-date cash is not necessarily settled or withdrawable cash, and the ledger
@@ -51,6 +56,8 @@ with a synthetic portfolio:
 | Manage accounts and sleeves | "Create an Income sleeve in my Retirement account." |
 | Draft a mock trade | "Propose a mock buy of 5 shares of VTI in my Income sleeve." A mock sell can also be drafted without posting it. |
 | Correct the ledger | "Propose a reversal of transaction `<transaction UUID>` because it was entered twice." |
+| Review NAV and drift | "Which sleeves in my Retirement account are outside their effective target tolerance?" |
+| Simulate a rebalance | "Preview a HIFO rebalance for my Retirement account with a hypothetical $5,000 deposit." |
 
 The model can propose a write, but it cannot commit one on its own. Review the
 exact inputs and confirm in the panel. If a mock buy needs a new security,
@@ -77,7 +84,7 @@ The built-in assistant does not need MCP enabled. An external host can instead
 connect to the optional `/mcp` endpoint over Streamable HTTP. It supplies its
 own model and signs in through Keycloak with a separate token for the MCP
 resource. `mcp:use` allows access to the endpoint; each tool also requires its
-own account, ledger, or audit permission.
+own account, ledger, or audit permissions.
 
 Follow [External MCP setup](doc/SETUP.md#external-mcp-setup) to enable the endpoint
 and configure a client. Verify compatibility with the intended host and use
@@ -105,9 +112,8 @@ synthetic data until the host is approved for portfolio data.
 ## Specifications and roadmap
 
 - [SMA API specification](doc/SMA_TECHNICAL_SPECIFICATION.md): Portfolio and
-  ledger rules, API contracts, and planned capabilities. The roadmap includes
-  versioned target models, valuations, drift monitoring, and non-executing
-  rebalance previews before compliance, order routing, and settlement.
+  ledger rules, model and valuation APIs, and non-executing rebalance previews.
+  Compliance, order routing, and settlement remain on the roadmap.
 - [AI assistant and MCP specification](doc/AI_TECHNICAL_SPECIFICATION.md):
   Shared tools, assistant workflows, write confirmations, and external client
   authorization. Deployment and end-to-end rollout checks are still pending.

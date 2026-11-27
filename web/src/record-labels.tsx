@@ -20,6 +20,7 @@ export function RecordLabel({ api, kind, id, accountPath }: {
   const [result, setResult] = useState<{ path: string; label: string }>();
   const key = encodeURIComponent(id);
   const path = kind === "account" ? `/accounts/${key}` : kind === "household" ? `/households/${key}`
+    : kind === "security" && !accountPath ? `/securities/${key}`
     : !accountPath ? "" : kind === "security" ? withQuery(`${accountPath}/securities`, { security_id: id })
       : `${accountPath}/${kind === "tax lot" ? "tax-lots" : `${kind}s`}/${key}`;
   const unavailable = `${kind[0]?.toUpperCase()}${kind.slice(1)} name unavailable`;
@@ -27,7 +28,9 @@ export function RecordLabel({ api, kind, id, accountPath }: {
     if (!path) return;
     const request = new AbortController();
     const options = { signal: request.signal };
-    const lookup = kind === "security" ? api<Page<Security>>(path, options).then(({ items }) => items[0] && securityLabel(items[0]))
+    const lookup = kind === "security" ? accountPath
+      ? api<Page<Security>>(path, options).then(({ items }) => items[0] && securityLabel(items[0]))
+      : api<Security>(path, options).then(securityLabel)
       : kind === "transaction" ? api<Parameters<typeof transactionLabel>[0]>(path, options).then(transactionLabel)
         : kind === "tax lot" ? api<Parameters<typeof lotLabel>[0]>(path, options).then(lotLabel)
           : api<{ name: string }>(path, options).then((record) => record.name);
@@ -36,7 +39,7 @@ export function RecordLabel({ api, kind, id, accountPath }: {
       () => { if (!request.signal.aborted) setResult({ path, label: unavailable }); },
     );
     return () => request.abort();
-  }, [api, kind, path, unavailable]);
+  }, [api, accountPath, kind, path, unavailable]);
   return <>{!path ? unavailable : result?.path === path ? result.label : "Looking up name…"}</>;
 }
 

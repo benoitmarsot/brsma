@@ -67,7 +67,7 @@ button:disabled {
   height: 100dvh;
 }
 
-.workspace-header, .workspace-session, .nav-row, .actions, .field-label {
+.workspace-header, .workspace-session, .actions, .field-label {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -160,7 +160,7 @@ button:disabled {
   padding: 0.35rem 0.5rem;
 }
 
-.discussion-tabs {
+.tab-strip {
   display: flex;
   flex-shrink: 0;
   gap: 0.15rem;
@@ -169,8 +169,8 @@ button:disabled {
   background: linear-gradient(to top, #d5dfe9 1px, transparent 1px);
 }
 
-.discussion-tabs button {
-  flex: 1 0 auto;
+.tab-strip button {
+  flex-shrink: 0;
   padding: 0.25rem 0.45rem;
   border: 1px solid #d5dfe9;
   border-radius: 0.4rem 0.4rem 0 0;
@@ -180,14 +180,18 @@ button:disabled {
   white-space: nowrap;
 }
 
-.discussion-tabs button[aria-pressed="true"] {
+.discussion-pane .tab-strip button {
+  flex-grow: 1;
+}
+
+.tab-strip button[aria-pressed="true"] {
   border-block-start-color: #537ca7;
   border-block-end-color: #f6f9fc;
   background: #f6f9fc;
   color: #17283e;
 }
 
-.discussion-tabs button:focus-visible {
+.tab-strip button:focus-visible {
   outline-offset: -3px;
 }
 
@@ -418,12 +422,12 @@ button:disabled {
   gap: 1rem;
 }
 
-.nav-row button, .secondary {
+.secondary {
   background: #e6edf5;
   color: #17283e;
 }
 
-.nav-row button[aria-pressed="true"], .secondary[aria-pressed="true"] {
+.secondary[aria-pressed="true"] {
   background: #224e85;
   color: #fff;
 }

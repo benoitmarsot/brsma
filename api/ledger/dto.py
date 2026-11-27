@@ -233,6 +233,16 @@ class SecurityLabelsPage(BaseModel):
     next_cursor: UUID | None
 
 
+class SymbolMatches(BaseModel):
+    symbol: str
+    items: list[SecurityLabel]
+    has_more: bool
+
+
+class SecurityLookup(BaseModel):
+    results: list[SymbolMatches]
+
+
 class SaleSuggestion(BaseModel):
     status: Literal["MOCK_DRAFT"] = "MOCK_DRAFT"
     account_id: UUID

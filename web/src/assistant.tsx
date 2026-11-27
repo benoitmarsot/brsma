@@ -19,6 +19,42 @@ type LegacyModelOption = { id: string; label: string };
 type SleeveProposal = { account_id: string; name: string; confirmation: string };
 type Reply = { message: Message; sleeve_proposal: SleeveProposal | null };
 type OperationProposal = { label: string; arguments: Record<string, unknown>; confirmation: string };
+type PreviewOutcome =
+  | { account_id: string; status: "SUCCEEDED"; proposal: { id: string } }
+  | { account_id: string; status: "FAILED"; detail: string };
+
+function isRecord(item: unknown): item is Record<string, unknown> {
+  return typeof item === "object" && item !== null && !Array.isArray(item);
+}
+
+function isPreviewOutcome(item: unknown): item is PreviewOutcome {
+  return isRecord(item) && typeof item.account_id === "string" && (
+    (item.status === "SUCCEEDED" && isRecord(item.proposal) && typeof item.proposal.id === "string")
+    || (item.status === "FAILED" && typeof item.detail === "string")
+  );
+}
+
+function CommittedOperation({ api, result, onOpenProposal }: {
+  api: Api; result: Record<string, unknown>; onOpenProposal: (id: string) => void;
+}) {
+  const rows: unknown = result.results;
+  if (Array.isArray(rows) && rows.every(isPreviewOutcome)) {
+    return <div className="subpanel">
+      <h3>Rebalance simulation results</h3>
+      <p>No cash or orders were posted.</p>
+      <ul>{rows.map((row) => <li key={row.account_id}>
+        <RecordLabel api={api} kind="account" id={row.account_id} />{": "}
+        {row.status === "SUCCEEDED" ? <button type="button" className="secondary"
+          onClick={() => onOpenProposal(row.proposal.id)}>Open proposal</button> : row.detail}
+      </li>)}</ul>
+    </div>;
+  }
+  return <div className="subpanel">
+    <h3>Change committed</h3>
+    <RecordFields api={api} record={result} />
+    <details><summary>Technical result</summary><pre>{JSON.stringify(result, null, 2)}</pre></details>
+  </div>;
+}
 
 const discussionsPath = "/ai/discussions";
 const discussionTitle = (discussion: Discussion) => discussion.title ?? "Untitled discussion";
@@ -59,10 +95,11 @@ function Markdown({ content, onOpenAccount, draft = false }: {
   );
 }
 
-export function Assistant({ api, accountId, onOpenAccount }: {
+export function Assistant({ api, accountId, onOpenAccount, onOpenProposal }: {
   api: Api;
   accountId: string | null;
   onOpenAccount: (id: string) => void;
+  onOpenProposal: (id: string) => void;
 }) {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selected, setSelected] = useState<Discussion | null>(null);
@@ -262,7 +299,7 @@ export function Assistant({ api, accountId, onOpenAccount }: {
       </header>
       <section className="discussion-pane" id="assistant-discussions" aria-label="Discussions"
         hidden={!showDiscussions}>
-        <div className="discussion-tabs" role="group" aria-label="Discussion lists">
+        <div className="tab-strip" role="group" aria-label="Discussion lists">
           <button type="button" aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>Discussions</button>
           <button type="button" aria-label="Starred discussions" title="Starred discussions"
             aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(true)}>{star}</button>
@@ -335,11 +372,7 @@ export function Assistant({ api, accountId, onOpenAccount }: {
                 </div>
               )}
               {committed?.discussionId === selected.id && (
-                <div className="subpanel">
-                  <h3>Change committed</h3>
-                  <RecordFields api={api} record={committed.result} />
-                  <details><summary>Technical result</summary><pre>{JSON.stringify(committed.result, null, 2)}</pre></details>
-                </div>
+                <CommittedOperation api={api} result={committed.result} onOpenProposal={onOpenProposal} />
               )}
             </>}
             composerNotices={<>

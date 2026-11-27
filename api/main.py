@@ -16,6 +16,9 @@ from ai.controller import router as assistant_router
 from api_errors import Problem, problem_response
 from ledger.controller import router as ledger_router
 from mcp_server.server import build_mcp_server
+from portfolio.catalog_controller import router as catalog_router
+from portfolio.config_controller import router as portfolio_config_router
+from portfolio.valuation_controller import router as valuation_router
 
 
 _mcp = build_mcp_server()
@@ -34,6 +37,9 @@ app = FastAPI(title="SMA API", version="1.0", lifespan=lifespan)
 app.include_router(accounts_router)
 app.include_router(households_router)
 app.include_router(ledger_router)
+app.include_router(catalog_router)
+app.include_router(portfolio_config_router)
+app.include_router(valuation_router)
 app.include_router(assistant_router)
 app.include_router(chat_router)
 if _mcp is not None:

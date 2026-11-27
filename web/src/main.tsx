@@ -31,6 +31,7 @@ function App() {
   const [error, setError] = useState("");
   const [accountId, setAccountId] = useState<string | null>(null);
   const [sourceAccount, setSourceAccount] = useState<{ id: string } | null>(null);
+  const [sourceProposal, setSourceProposal] = useState<{ id: string } | null>(null);
   const [assistantWidth, setAssistantWidth] = useState(50);
 
   useEffect(() => {
@@ -74,6 +75,8 @@ function App() {
   }
 
   if (status === "signed-in") {
+    const scope = keycloak?.tokenParsed?.scope;
+    const scopes = new Set(typeof scope === "string" ? scope.split(/\s+/) : []);
     const username = [
       keycloak?.idTokenParsed?.preferred_username,
       keycloak?.tokenParsed?.preferred_username,
@@ -84,9 +87,9 @@ function App() {
         <div className="workspace-content">
           <header className="workspace-header">
             <div>
-              <p className="eyebrow">Phase 1 / Book of record</p>
+              <p className="eyebrow">Portfolio management</p>
               <h1>BRSMA Workspace</h1>
-              <p className="muted">Manage accounts and review ledger activity.</p>
+              <p className="muted">Manage accounts and models, review drift, and preview rebalances.</p>
             </div>
             <div className="workspace-session">
               <a className="assistant-jump" href="#assistant-panel">Go to assistant</a>
@@ -99,12 +102,15 @@ function App() {
             </div>
           </header>
           {error && <p role="alert">{error}</p>}
-          <PhaseOne api={api} sourceAccount={sourceAccount} onAccountChange={setAccountId} />
+          <PhaseOne api={api} sourceAccount={sourceAccount} sourceProposal={sourceProposal} onAccountChange={setAccountId}
+            canWrite={scopes.has("accounts:write")} canReadLedger={scopes.has("ledger:read")}
+            canWriteLedger={scopes.has("ledger:write")} />
         </div>
         <PaneDivider className="assistant-resize" label="Assistant width" controls="assistant-panel"
           reverse min={minAssistantWidth} max={maxAssistantWidth} value={assistantWidth} onResize={setAssistantWidth} />
         <div className="workspace-assistant" style={{ flexBasis: `${assistantWidth}%` }}>
-          <Assistant api={api} accountId={accountId} onOpenAccount={(id) => setSourceAccount({ id })} />
+          <Assistant api={api} accountId={accountId} onOpenAccount={(id) => setSourceAccount({ id })}
+            onOpenProposal={(id) => setSourceProposal({ id })} />
         </div>
       </main>
     );

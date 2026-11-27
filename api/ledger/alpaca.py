@@ -93,3 +93,28 @@ def latest_equity_price(symbol: str) -> EquityPrice:
         return EquityPrice(symbol=symbol, price=trade["p"], as_of=trade["t"])
     except (ValueError, KeyError):
         raise Problem(502, "INVALID_ALPACA_PRICE", "Alpaca returned an invalid trade price.") from None
+
+
+def latest_equity_prices(symbols: list[str]) -> dict[str, EquityPrice]:
+    """Fetch one batch of USD IEX trades; omitted or invalid quotes are not usable."""
+    response = _get(
+        "https://data.alpaca.markets/v2/stocks/trades/latest",
+        params={"feed": "iex", "symbols": ",".join(symbols)},
+    )
+    try:
+        body = json.loads(response.content, parse_float=Decimal)
+        trades = body["trades"]
+        if not isinstance(trades, dict):
+            raise ValueError("Invalid trades.")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise Problem(503, "PRICING_UNAVAILABLE", "Alpaca returned an invalid batch of prices.") from exc
+    quotes: dict[str, EquityPrice] = {}
+    for symbol in symbols:
+        trade = trades.get(symbol)
+        if not isinstance(trade, dict) or trade.get("currency", "USD") != "USD":
+            continue
+        try:
+            quotes[symbol] = EquityPrice.model_validate({"symbol": symbol, "price": trade["p"], "as_of": trade["t"]})
+        except (ValueError, KeyError):
+            continue
+    return quotes

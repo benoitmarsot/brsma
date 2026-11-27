@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Annotated, Literal, get_type_hints
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import create_model as create_pydantic_model
 from sqlalchemy.orm import Session
 
 from accounts.dto import AccountCreate, AccountPatch, NamedResourceCreate, NamedResourcePatch
@@ -15,6 +16,11 @@ from auth import Principal, require_scope
 from ledger.alpaca import EquityImport, Symbol
 from ledger.dto import HoldingsQuery, PageQuery, Posting, ReversalRequest, TaxLotsQuery, TransactionFilters
 from ledger.service import LedgerService
+from portfolio.catalog import CatalogPatch, SecurityCatalog
+from portfolio.config_dto import AssignmentCreate, Draft, ModelCreate, ModelPatch, Publish, RestrictionCreate, RestrictionPatch
+from portfolio.config_service import PortfolioConfig
+from portfolio.valuation_dto import PreviewRequest
+from portfolio.valuation_service import ValuationService
 
 
 Limit = Annotated[int, Field(ge=1, le=50)]
@@ -46,17 +52,33 @@ class Operation:
     def ledger(self, account_id: UUID) -> LedgerService:
         return LedgerService(self.session, self.principal, self.request_id, account_id, audit_context=self.audit_context)
 
+    @property
+    def portfolio(self) -> PortfolioConfig:
+        return PortfolioConfig(self.session, self.principal, self.request_id, audit_context=self.audit_context)
+
+    @property
+    def valuation(self) -> ValuationService:
+        return ValuationService(self.session, self.principal, self.request_id)
+
+    @property
+    def catalog(self) -> SecurityCatalog:
+        return SecurityCatalog(self.session, self.principal, self.request_id, audit_context=self.audit_context)
+
 
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
     description: str
     scope: str
+    additional_scopes: tuple[str, ...]
     mutation: bool
     idempotency: bool
     signature: inspect.Signature
     arguments: type[BaseModel]
     handler: Callable[..., BaseModel]
+
+    def allows(self, principal: Principal) -> bool:
+        return self.scope in principal.scopes and all(scope in principal.scopes for scope in self.additional_scopes)
 
     def validate(self, arguments: Mapping[str, object]) -> BaseModel:
         try:
@@ -71,6 +93,8 @@ class ToolSpec:
         from database import SessionLocal
 
         require_scope(principal, self.scope)
+        for scope in self.additional_scopes:
+            require_scope(principal, scope)
         if self.idempotency and not key:
             raise Problem(422, "IDEMPOTENCY_KEY_REQUIRED", "A stable idempotency key is required.")
         values = self.validate(arguments)
@@ -84,20 +108,20 @@ class ToolSpec:
 TOOLS: dict[str, ToolSpec] = {}
 
 
-def tool(scope: str, description: str, *, idempotency: bool = False):
+def tool(scope: str, description: str, *, idempotency: bool = False, additional_scopes: tuple[str, ...] = ()):
     def register(handler: Callable[..., BaseModel]) -> Callable[..., BaseModel]:
         name = f"sma_{handler.__name__}"
         signature = inspect.signature(handler)
         hints = get_type_hints(handler, include_extras=True)
         parameters = [parameter.replace(annotation=hints[parameter.name])
                       for parameter in list(signature.parameters.values())[1:]]
-        arguments = create_model(
+        arguments = create_pydantic_model(
             name, __config__=ConfigDict(extra="forbid"),
             **{parameter.name: (parameter.annotation, ... if parameter.default is inspect.Parameter.empty
                                 else parameter.default) for parameter in parameters},
         )
         TOOLS[name] = ToolSpec(
-            name, description, scope, scope in {"accounts:write", "ledger:write", "ledger:reverse"},
+            name, description, scope, additional_scopes, scope in {"accounts:write", "ledger:write", "ledger:reverse"},
             idempotency, inspect.Signature(parameters), arguments, handler,
         )
         return handler
@@ -193,6 +217,13 @@ def find_securities(
     return op.ledger(account_id).list_security_labels(limit, cursor, None, symbol=symbol)
 
 
+@tool("ledger:read", "Find registered securities by up to 20 exact tickers in one call. Empty results mean no match.")
+def find_securities_by_symbols(
+    op: Operation, account_id: UUID, symbols: Annotated[list[Symbol], Field(min_length=1, max_length=20)],
+) -> BaseModel:
+    return op.ledger(account_id).find_security_symbols(symbols)
+
+
 @tool("ledger:read", "Find an exact US ticker on Alpaca. Its asset ID is used for import, not ledger posting.")
 def lookup_equity_symbol(op: Operation, account_id: UUID, symbol: Symbol) -> BaseModel:
     return op.ledger(account_id).lookup_equity_symbol(symbol)
@@ -249,3 +280,136 @@ def post_transaction(op: Operation, account_id: UUID, payload: Posting) -> BaseM
 @tool("ledger:reverse", "Reverse the latest eligible transaction; do not delete the original.", idempotency=True)
 def reverse_transaction(op: Operation, account_id: UUID, transaction_id: UUID, payload: ReversalRequest) -> BaseModel:
     return op.ledger(account_id).reverse(transaction_id, payload, op.key)
+
+
+@tool("accounts:read", "List tenant model families with an opaque cursor.")
+def list_models(op: Operation, limit: Limit = 20, cursor: Cursor = None) -> BaseModel:
+    return op.portfolio.models(limit, cursor)
+
+
+@tool("accounts:read", "Get a model family and its current version for metadata changes.")
+def get_model(op: Operation, model_id: UUID) -> BaseModel:
+    return op.portfolio.model(model_id)
+
+
+@tool("accounts:write", "Create a model family, without publishing or assigning targets.", idempotency=True)
+def create_model(op: Operation, payload: ModelCreate) -> BaseModel:
+    return op.portfolio.create_model(payload, op.key)
+
+
+@tool("accounts:write", "Update model family metadata using its current version.")
+def update_model(op: Operation, model_id: UUID, payload: ModelPatch, expected_version: Version) -> BaseModel:
+    return op.portfolio.patch_model(model_id, payload, expected_version)
+
+
+@tool("accounts:read", "List draft and published versions belonging to a model.")
+def list_model_versions(op: Operation, model_id: UUID, limit: Limit = 20, cursor: Cursor = None) -> BaseModel:
+    return op.portfolio.versions(model_id, limit, cursor)
+
+
+@tool("accounts:read", "Get model allocations and the version needed to update a draft.")
+def get_model_version(op: Operation, model_id: UUID, version_id: UUID) -> BaseModel:
+    return op.portfolio.detail(model_id, version_id)
+
+
+@tool("accounts:write", "Create a draft model version with explicit allocation inputs.", idempotency=True)
+def create_model_version(op: Operation, model_id: UUID, payload: Draft) -> BaseModel:
+    return op.portfolio.create_version(model_id, payload, op.key)
+
+
+@tool("accounts:write", "Replace all allocations on an unpublished draft using its current version.")
+def update_model_version(
+    op: Operation, model_id: UUID, version_id: UUID, payload: Draft, expected_version: Version,
+) -> BaseModel:
+    return op.portfolio.patch_version(model_id, version_id, payload, expected_version)
+
+
+@tool("accounts:write", "Publish a draft as an immutable version. Does not assign it or trade.", idempotency=True)
+def publish_model_version(op: Operation, model_id: UUID, version_id: UUID) -> BaseModel:
+    return op.portfolio.publish(model_id, version_id, Publish(), op.key)
+
+
+@tool("accounts:read", "List current and superseded model assignments for a sleeve.")
+def list_model_assignments(
+    op: Operation, account_id: UUID, sleeve_id: UUID, limit: Limit = 20, cursor: Cursor = None,
+) -> BaseModel:
+    return op.portfolio.assignments(account_id, sleeve_id, limit, cursor)
+
+
+@tool("accounts:write", "Pin a published version and minimum cash to a sleeve without trading.", idempotency=True)
+def assign_model(op: Operation, account_id: UUID, sleeve_id: UUID, payload: AssignmentCreate) -> BaseModel:
+    return op.portfolio.assign(account_id, sleeve_id, payload, op.key)
+
+
+@tool("accounts:read", "List an account's active and inactive buy restrictions.")
+def list_restrictions(op: Operation, account_id: UUID, limit: Limit = 20, cursor: Cursor = None) -> BaseModel:
+    return op.portfolio.restrictions(account_id, limit, cursor)
+
+
+@tool("accounts:read", "Get a restriction and its current version before proposing an edit.")
+def get_restriction(op: Operation, account_id: UUID, restriction_id: UUID) -> BaseModel:
+    return op.portfolio.restriction(account_id, restriction_id)
+
+
+@tool("accounts:write", "Create a buy restriction by security UUID, sector, or ESG tag.", idempotency=True)
+def create_restriction(op: Operation, account_id: UUID, payload: RestrictionCreate) -> BaseModel:
+    return op.portfolio.create_restriction(account_id, payload, op.key)
+
+
+@tool("accounts:write", "Edit or deactivate an account buy restriction using its current version.")
+def update_restriction(
+    op: Operation, account_id: UUID, restriction_id: UUID, payload: RestrictionPatch, expected_version: Version,
+) -> BaseModel:
+    return op.portfolio.patch_restriction(account_id, restriction_id, payload, expected_version)
+
+
+@tool("accounts:read", "Get priced account NAV and sleeve drift against pinned models.", additional_scopes=("ledger:read",))
+def get_drift(op: Operation, account_id: UUID) -> BaseModel:
+    return op.valuation.drift(account_id)
+
+
+@tool(
+    "accounts:write", "Save a non-executing rebalance simulation. Never posts cash or routes orders.",
+    idempotency=True, additional_scopes=("ledger:read",),
+)
+def preview_rebalance(op: Operation, payload: PreviewRequest) -> BaseModel:
+    return op.valuation.preview(payload, op.key)
+
+
+@tool(
+    "accounts:read", "Get a saved rebalance simulation owned by the caller.", additional_scopes=("ledger:read",),
+)
+def get_rebalance_proposal(op: Operation, proposal_id: UUID) -> BaseModel:
+    return op.valuation.get_proposal(proposal_id)
+
+
+@tool("ledger:read", "List securities in the tenant catalog, optionally by exact ticker. No account is needed.")
+def list_catalog_securities(op: Operation, limit: Limit = 20, cursor: Cursor = None, symbol: Symbol | None = None) -> BaseModel:
+    return op.catalog.securities(limit, cursor, symbol=symbol)
+
+
+@tool("ledger:read", "Find registered securities by up to 20 exact tickers in the tenant catalog. No account is needed.")
+def find_catalog_symbols(
+    op: Operation, symbols: Annotated[list[Symbol], Field(min_length=1, max_length=20)],
+) -> BaseModel:
+    return op.catalog.find_symbols(symbols)
+
+
+@tool("ledger:read", "Get a tenant catalog security and its current version by ledger security UUID.")
+def get_catalog_security(op: Operation, security_id: UUID) -> BaseModel:
+    return op.catalog.security(security_id)
+
+
+@tool("ledger:read", "Look up an exact ticker on Alpaca for possible import. No account is needed.")
+def lookup_catalog_equity(op: Operation, symbol: Symbol) -> BaseModel:
+    return op.catalog.lookup(symbol)
+
+
+@tool("ledger:write", "Import a verified active Alpaca equity into the tenant catalog without trading.", idempotency=True)
+def import_catalog_equity(op: Operation, payload: EquityImport) -> BaseModel:
+    return op.catalog.import_equity(payload, op.key)
+
+
+@tool("ledger:write", "Edit security name, sector, ESG tags, or archival status using its current version.")
+def update_catalog_security(op: Operation, security_id: UUID, payload: CatalogPatch, expected_version: Version) -> BaseModel:
+    return op.catalog.patch(security_id, payload, expected_version)

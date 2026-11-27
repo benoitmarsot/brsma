@@ -20,7 +20,7 @@ export function createApi(accessToken: () => Promise<string>): Api {
       const details = [
         typeof problem?.detail === "string" ? problem.detail : `Request failed (HTTP ${response.status}).`,
         response.status === 401 ? "Check that the web client token has the API audience and tenant claim." : "",
-        problem?.code === "STALE_VERSION" || problem?.code === "SNAPSHOT_CHANGED"
+        response.status === 412 || problem?.code === "STALE_VERSION" || problem?.code === "SNAPSHOT_CHANGED"
           ? "Refresh and try again with the latest data." : "",
         ...(Array.isArray(fieldErrors) ? fieldErrors.flatMap((entry: unknown) =>
           entry && typeof entry === "object" && "field" in entry && typeof entry.field === "string"

@@ -62,6 +62,10 @@ BEGIN
         alter table core.model_assignment add constraint model_assignment_fk_model_version
             foreign key (tenant_id, model_version_id) references core.model_version(tenant_id, id);
     end if;
+    if not exists (select 1 from pg_constraint where conname = 'rebalance_proposal_fk_account') then
+        alter table core.rebalance_proposal add constraint rebalance_proposal_fk_account
+            foreign key (tenant_id, account_id) references core.account(tenant_id, id);
+    end if;
 
     if not exists (select 1 from pg_constraint where conname = 'ledger_transaction_fk_sleeve') then
         alter table core.ledger_transaction add constraint ledger_transaction_fk_sleeve

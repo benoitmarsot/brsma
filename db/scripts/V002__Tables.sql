@@ -115,6 +115,16 @@ create table if not exists core.model_assignment (
     created_at timestamptz not null default now()
 );
 
+create table if not exists core.rebalance_proposal (
+    id uuid not null,
+    tenant_id uuid not null,
+    account_id uuid not null,
+    created_by varchar(255) not null,
+    created_at timestamptz not null,
+    expires_at timestamptz not null,
+    proposal jsonb not null
+);
+
 create table if not exists core.ledger_transaction (
     id uuid not null default gen_random_uuid(),
     tenant_id uuid not null,

@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Page } from "./api";
 import { Ledger } from "./ledger";
+import { AssignmentsWorkspace, ModelsWorkspace, RestrictionsWorkspace } from "./portfolio-config";
 import { RecordLabel } from "./record-labels";
+import { SecuritiesWorkspace } from "./security-catalog";
 import { DetailList, Field, FormActions, Help, Pages, Panel, Table, demoSuffix, formValues, message, useWrite } from "./ui";
+import { DriftWorkspace, RebalanceWorkspace } from "./valuation";
 
 type Status = "ACTIVE" | "ARCHIVED";
 type Named = { id: string; name: string; status: Status; version: number };
@@ -15,19 +18,30 @@ type Account = Named & {
   ledger_version: number;
 };
 export type Sleeve = Named & { is_default: boolean };
-type AccountTab = "Sleeves" | "Transactions" | "Holdings" | "Tax lots" | "Audit";
+type AccountTab = "Sleeves" | "Transactions" | "Holdings" | "Tax lots" | "Audit" | "Assignments" | "Restrictions" | "Drift";
+const sections = ["Accounts", "Households", "Securities", "Models", "Rebalance"] as const;
 
-export function PhaseOne({ api, sourceAccount, onAccountChange }: {
+export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, canWrite, canReadLedger, canWriteLedger }: {
   api: Api;
   sourceAccount: { id: string } | null;
+  sourceProposal: { id: string } | null;
   onAccountChange: (id: string | null) => void;
+  canWrite: boolean;
+  canReadLedger: boolean;
+  canWriteLedger: boolean;
 }) {
-  const [section, setSection] = useState<"Accounts" | "Households">("Accounts");
+  const [section, setSection] = useState<typeof sections[number]>("Accounts");
   const [account, setAccount] = useState<Account | null>(null);
   const [sourceError, setSourceError] = useState("");
-  const selectedId = account?.id ?? null;
+  const [openedProposal, setOpenedProposal] = useState({ id: "", revision: 0 });
+  const selectedId = section === "Accounts" ? account?.id ?? null : null;
 
   useEffect(() => onAccountChange(selectedId), [selectedId, onAccountChange]);
+  useEffect(() => {
+    if (!sourceProposal) return;
+    setSection("Rebalance");
+    setOpenedProposal((previous) => ({ id: sourceProposal.id, revision: previous.revision + 1 }));
+  }, [sourceProposal]);
   useEffect(() => {
     if (!sourceAccount) return;
     const request = new AbortController();
@@ -46,15 +60,24 @@ export function PhaseOne({ api, sourceAccount, onAccountChange }: {
   }, [api, sourceAccount]);
   return (
     <>
-      <nav className="nav-row" aria-label="Workspace sections">
-        <button type="button" aria-pressed={section === "Accounts"} onClick={() => { setSection("Accounts"); setAccount(null); }}>Accounts</button>
-        <button type="button" aria-pressed={section === "Households"} onClick={() => { setSection("Households"); setAccount(null); }}>Households</button>
+      <nav className="tab-strip" aria-label="Workspace sections">
+        {sections.map((name) => <button key={name} type="button" aria-pressed={section === name}
+          onClick={() => {
+            setSection(name); setAccount(null); setSourceError("");
+            if (name === "Rebalance" && section !== name) setOpenedProposal({ id: "", revision: 0 });
+          }}>{name}</button>)}
       </nav>
       {sourceError && <p role="alert">{sourceError}</p>}
-      {section === "Households" ? <Households api={api} /> : account ? (
-        <AccountWorkspace key={account.id} api={api} account={account}
+      {section === "Households" && <Households api={api} />}
+      {section === "Securities" && <SecuritiesWorkspace api={api} canRead={canReadLedger} canWrite={canWriteLedger} />}
+      {section === "Models" && <ModelsWorkspace api={api} canWrite={canWrite} canReadLedger={canReadLedger}
+        canWriteLedger={canWriteLedger} />}
+      {section === "Rebalance" && <RebalanceWorkspace key={openedProposal.revision} api={api}
+        canPreview={canWrite && canReadLedger} canReadLedger={canReadLedger} sourceProposal={openedProposal.id} />}
+      {section === "Accounts" && (account ?
+        <AccountWorkspace key={account.id} api={api} account={account} canWrite={canWrite} canReadLedger={canReadLedger}
           onSaved={(saved) => setAccount((current) => current?.id === saved.id ? saved : current)} onBack={() => setAccount(null)} />
-      ) : <Accounts api={api} onOpen={setAccount} />}
+        : <Accounts api={api} onOpen={setAccount} />)}
     </>
   );
 }
@@ -222,10 +245,11 @@ function Households({ api }: { api: Api }) {
   return <NamedWorkspace api={api} kind="household" />;
 }
 
-const accountTabs: AccountTab[] = ["Sleeves", "Transactions", "Holdings", "Tax lots", "Audit"];
+const accountTabs: AccountTab[] = ["Sleeves", "Transactions", "Holdings", "Tax lots", "Audit", "Assignments", "Restrictions", "Drift"];
 
-function AccountWorkspace({ api, account, onSaved, onBack }: {
+function AccountWorkspace({ api, account, onSaved, onBack, canWrite, canReadLedger }: {
   api: Api; account: Account; onSaved: (value: Account) => void; onBack: () => void;
+  canWrite: boolean; canReadLedger: boolean;
 }) {
   const [tab, setTab] = useState<AccountTab>("Sleeves");
   const [editing, setEditing] = useState(false);
@@ -233,6 +257,8 @@ function AccountWorkspace({ api, account, onSaved, onBack }: {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
+  const accountPath = `/accounts/${account.id}`;
+  const canConfigure = canWrite && account.status === "ACTIVE";
   async function reload() {
     setError(""); setLoading(true);
     try {
@@ -264,10 +290,15 @@ function AccountWorkspace({ api, account, onSaved, onBack }: {
       {editing && account.status === "ACTIVE" && <AccountForm key={`${account.version}:${revision}`} api={api} account={account}
         onSaved={(saved) => { onSaved(saved); setEditing(false); setNotice(`Account ${saved.status === "ARCHIVED" ? "archived" : "saved"}.`); }}
         onRefresh={reload} />}
-      <nav className="nav-row" aria-label="Account sections">
+      <nav className="tab-strip" aria-label="Account sections">
         {accountTabs.map((name) => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
       </nav>
       {tab === "Sleeves" ? <NamedWorkspace api={api} kind="sleeve" account={account} /> :
+        tab === "Assignments" ? <AssignmentsWorkspace api={api} accountPath={accountPath} canWrite={canConfigure} /> :
+        tab === "Restrictions" ? <RestrictionsWorkspace api={api} accountPath={accountPath}
+          canWrite={canConfigure} canReadLedger={canReadLedger} /> :
+        tab === "Drift" ? (canReadLedger ? <DriftWorkspace api={api} accountPath={accountPath} /> :
+          <Panel title="Valuation and drift"><p>Viewing drift requires ledger read access.</p></Panel>) :
         <Ledger key={tab} api={api} accountId={account.id} canPost={account.status === "ACTIVE"} tab={tab} />}
     </>
   );

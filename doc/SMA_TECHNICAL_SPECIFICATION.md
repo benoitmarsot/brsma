@@ -333,7 +333,9 @@ Archival is an explicit version-checked `PATCH`, not destructive `DELETE`.
 | GET / PATCH | `/accounts/{account_id}/sleeves/{sleeve_id}` | Read/update/archive sleeve |
 | POST / GET | `/accounts/{account_id}/restrictions` | Create/list restrictions |
 | PATCH | `/accounts/{account_id}/restrictions/{restriction_id}` | Update/deactivate restriction |
-| POST / GET | `/securities` | Create/list security reference data |
+| GET | `/securities` | List the tenant security catalog, optionally by exact ticker |
+| GET | `/securities/lookup` | Look up an exact ticker on Alpaca without an account |
+| POST | `/securities/import` | Import a verified active equity without trading |
 | GET / PATCH | `/securities/{security_id}` | Read/update/archive security |
 | POST / GET | `/models` | Create/list model families |
 | GET / PATCH | `/models/{model_id}` | Read/update/archive model metadata |
@@ -442,6 +444,10 @@ metadata. Missing, stale, or mixed-currency prices fail the affected calculation
 Cash is valued at par. Persist proposal price inputs for reproducibility without
 turning the ledger into a live pricing service.
 
+The API uses the latest USD IEX trade prices from Alpaca. It requires prices for
+held securities and positive permitted targets; an unheld excluded target
+does not need pricing. See [Phase 2 setup](SETUP.md#phase-2-valuation-and-rebalance-previews).
+
 ### `GET /accounts/{account_id}/drift`
 
 Return account NAV and sleeve-level drift against each pinned model. Account
@@ -456,7 +462,7 @@ For each sleeve:
 - Include modeled but unheld assets and held but unmodeled securities.
 - Unmodeled holdings have target and tolerance zero and are explicitly flagged.
 - A zero-NAV sleeve returns `NOT_CALCULABLE` with null weights, never a division
-  result or a misleading zero drift.
+  result or a misleading zero drift. Configured target weights remain visible.
 - An unassigned sleeve returns `UNASSIGNED_MODEL`, not an invented target.
 
 Return model version, ledger version, snapshot provenance, active restriction
@@ -464,9 +470,14 @@ effects, and both master-model and effective permitted target weights.
 
 ### `POST /rebalance/preview`
 
-Input: 1-100 unique account IDs and lot method; optional requested net cash flow
-per account. Positive flow represents a proposed deposit, negative a proposed
-withdrawal; it affects the simulation only and never posts cash.
+Input: 1-100 unique `account_ids`, `lot_method` (`FIFO`, `LIFO`, or `HIFO`), and
+optional `net_cash_flows` keyed by account UUID. Positive flow represents a
+proposed deposit, negative a proposed withdrawal. The simulation allocates it
+across active sleeves in proportion to pre-flow NAV, assigning rounding
+remainders at the ledger's cash precision by descending fractional remainder
+and then sleeve UUID. In an account with zero NAV, a deposit goes to the active
+default sleeve. Unassigned sleeves do not trade. Simulated flows never post cash
+or transfer balances between sleeves.
 
 Initial deterministic policy:
 
@@ -487,6 +498,9 @@ Initial deterministic policy:
    rounding trade quantities down. Preserve residual cash and report residual
    drift, estimated gain/loss, and unresolved constraints.
 
+If rounded sales cannot fund a withdrawal and meet the cash floor, the account
+fails instead of assuming fractional fills outside the permitted increments.
+
 No automatic tax-budget, wash-sale, transaction-cost, household, or asset-location
 optimization is claimed in this phase. Responses explicitly report these as
 `NOT_EVALUATED`; preview availability does not imply execution eligibility.
@@ -497,8 +511,11 @@ selected lots, proposed orders, warnings, creation time, and expiry.
 Order submission must reject simulated flows unless their corresponding real cash
 events have been posted and a fresh proposal generated.
 
-Batch accounts succeed or fail independently. Return a result with an explicit
-status and error per account; never represent a failed account as an empty success.
+Batch accounts succeed or fail independently. A completed batch returns HTTP
+200 with an explicit status (and error for failures) per account. The same
+snapshot ID is used across successful results; each result returns the prices
+relevant to that account. The creator can retrieve the proposal from
+`GET /rebalance/proposals/{proposal_id}`; proposals expire after 15 minutes.
 No orders are routed and no ledger balances change.
 
 ## 8. Phase 3: execution and compliance contract
