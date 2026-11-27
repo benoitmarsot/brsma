@@ -202,8 +202,9 @@ each tool calls the shared application operation directly.
   updates take a typed patch and `expected_version`. Archival is a versioned
   update, not a separate delete tool. Account creation requires a name and a
   tax status (`TAXABLE` or `IRA`) and creates a default sleeve.
-- **Ledger reads:** All calls take `account_id`. Holdings can be scoped to a
-  sleeve; transactions accept dates, sleeve, type, and external event ID as
+- **Ledger reads:** All calls take `account_id`. Holdings include each position's
+  ticker, security name, and sleeve name and can be scoped to a sleeve.
+  Transactions accept dates, sleeve, type, and external event ID as
   filters, with an explicit range for activity summaries. Tax lots can be
   filtered by sleeve, security, and state. Detail tools take `transaction_id`
   or `lot_id`; lot detail also paginates disposals.
@@ -277,8 +278,10 @@ star icon for starred discussions:
 - **New discussion (+):** Reopen the most recent untitled discussion that is
   not starred and has no saved messages. Create one only if none exists.
 - **Chat:** Edit formatted messages inline in Milkdown and save them as
-  Markdown. The transcript renders user messages and assistant replies as
-  Markdown, without raw HTML or remote images. Successful confirmed actions
+  Markdown. The transcript renders user messages, assistant replies, and
+  streamed drafts with GitHub Flavored Markdown tables. Wide tables scroll
+  within the message. Raw HTML and remote images are blocked, and drafts have
+  no active links. Successful confirmed actions
   appear as plain-text System messages, for example
   `Account Retirement created on 2026-11-26.`
 - **Discussions:** Browse, reopen, and continue previous discussions.

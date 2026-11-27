@@ -70,7 +70,7 @@ export function Picker<T extends { id: string }>({ api, url, label, name, help, 
   options: (items: T[]) => Choice[]; empty: string; required?: boolean; onChange?: (id: string) => void;
 }) {
   const [choice, setChoice] = useState<Choice>();
-  return <Pages<Page<T>> api={api} url={url}>
+  return <Pages<Page<T>> api={api} url={url} loadOptions showRefresh={false}>
     {({ items }) => {
       const available = options(items);
       return <Field label={label} help={help}>{(id) => <select id={id} name={name} required={required}

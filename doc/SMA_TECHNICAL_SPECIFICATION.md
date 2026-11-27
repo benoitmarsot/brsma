@@ -342,7 +342,7 @@ Archival is an explicit version-checked `PATCH`, not destructive `DELETE`.
 | POST | `/models/{model_id}/versions/{version_id}/publish` | Validate/publish draft |
 | POST | `/accounts/{account_id}/sleeves/{sleeve_id}/model-assignments` | Assign pinned model version and cash buffer |
 | GET | `/accounts/{account_id}/sleeves/{sleeve_id}/model-assignments` | Read current and historical assignments |
-| GET | `/accounts/{account_id}/holdings` | Read security/cash projections |
+| GET | `/accounts/{account_id}/holdings` | Read cash and positions with security and sleeve labels |
 | GET | `/accounts/{account_id}/tax-lots` | List open or closed lots |
 | GET | `/accounts/{account_id}/tax-lots/{lot_id}` | Read lot and disposals |
 | POST / GET | `/accounts/{account_id}/transactions` | Post/list immutable events |

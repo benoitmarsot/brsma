@@ -18,6 +18,9 @@ To start the API from a terminal instead, run this from [`api/`](../api/):
 
 Swagger UI is available at `/docs`.
 
+Scroll down in record lists to load more rows. In an assistant conversation,
+scroll up to load older messages without leaving your current place.
+
 Install the React UI dependencies with `npm install` from [`web/`](../web/).
 In VS Code, select **Run SMA UI + API** in Run and Debug and press F5 to start
 both servers. Stopping either debug session stops both. To start only the UI,

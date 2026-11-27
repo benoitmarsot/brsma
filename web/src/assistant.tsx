@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { Api, Page } from "./api";
 import { PaneDivider } from "./pane-divider";
 import { RecordFields, RecordLabel } from "./record-labels";
@@ -38,10 +39,14 @@ function normalizeModelOption(option: ModelOption | LegacyModelOption): ModelOpt
   };
 }
 
-function Markdown({ content, onOpenAccount }: { content: string; onOpenAccount: (id: string) => void }) {
+function Markdown({ content, onOpenAccount, draft = false }: {
+  content: string; onOpenAccount: (id: string) => void; draft?: boolean;
+}) {
   return (
     <div className="chat-markdown">
-      <ReactMarkdown skipHtml disallowedElements={["img"]} components={{
+      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml
+        disallowedElements={draft ? ["a", "img"] : ["img"]} unwrapDisallowed={draft} components={{
+        table: ({ children }) => <div className="table-scroll"><table>{children}</table></div>,
         a: ({ href, children }) => {
           const account = href?.match(/^#account=([a-f\d-]{36})$/i)?.[1];
           return account ? <a href={href} onClick={(event) => {
@@ -436,7 +441,7 @@ function Transcript({ api, discussion, confirmationRevision, busy, modelsLoading
   composerControls: ReactNode;
 }) {
   const [pageKey, setPageKey] = useState(0);
-  const [revision, setRevision] = useState(0);
+  const [latestReply, setLatestReply] = useState<Message | null>(null);
   const [proposal, setProposal] = useState<SleeveProposal | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
@@ -467,11 +472,12 @@ function Transcript({ api, discussion, confirmationRevision, busy, modelsLoading
     onSend(content, () => {
       clear();
       followLatest.current = true;
+      setLatestReply(null);
       setPageKey((value) => value + 1);
     }, (reply) => {
       if (!reply) return;
       setProposal(reply.sleeve_proposal);
-      setRevision((value) => value + 1);
+      setLatestReply(reply.message);
     });
   }
 
@@ -482,11 +488,13 @@ function Transcript({ api, discussion, confirmationRevision, busy, modelsLoading
           followLatest.current = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 24;
         }}>
         <div className="discussion-transcript-content" ref={transcript}>
-          <Pages<Page<Message>> key={`${pageKey}:${confirmationRevision}`} revision={revision} api={api} showRefresh={false}
+          <Pages<Page<Message>> key={`${pageKey}:${confirmationRevision}`} api={api} showRefresh={false} prependIn={viewport}
             url={`${discussionsPath}/${discussion.id}/messages`}>
-            {({ items }) => items.length ? (
-              <ol ref={revealDiscussion}>
-                {[...items].reverse().map((entry) => (
+            {({ items }) => {
+              const chronological = [...items].reverse();
+              if (latestReply && !items.some((entry) => entry.id === latestReply.id)) chronological.push(latestReply);
+              return chronological.length ? <ol ref={revealDiscussion}>
+                {chronological.map((entry) => (
                   <li key={entry.id}>
                     <strong>{entry.role === "user" ? "You" : entry.role === "assistant" ? "Assistant" : "System"}</strong>
                     {entry.role === "system"
@@ -494,14 +502,12 @@ function Transcript({ api, discussion, confirmationRevision, busy, modelsLoading
                       : <Markdown content={entry.content} onOpenAccount={onOpenAccount} />}
                   </li>
                 ))}
-              </ol>
-            ) : <p className="muted" ref={revealDiscussion}>No messages yet.</p>}
+              </ol> : <p className="muted" ref={revealDiscussion}>No messages yet.</p>;
+            }}
           </Pages>
           {draft && <div className="subpanel">
             <strong>Assistant draft (unverified)</strong>
-            <div className="chat-markdown">
-              <ReactMarkdown skipHtml disallowedElements={["a", "img"]} unwrapDisallowed>{draft}</ReactMarkdown>
-            </div>
+            <Markdown content={draft} onOpenAccount={onOpenAccount} draft />
           </div>}
           {proposal && (
             <div className="subpanel wrap">

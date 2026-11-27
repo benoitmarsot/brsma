@@ -166,7 +166,7 @@ def update_sleeve(
     return op.accounts.update_sleeve(account_id, sleeve_id, payload, expected_version)
 
 
-@tool("ledger:read", "Get trade-date cash and positions, not settled cash or market values.")
+@tool("ledger:read", "Get trade-date cash and positions with ticker, security name, and sleeve name, not settled cash or market values.")
 def get_holdings(
     op: Operation, account_id: UUID, sleeve_id: UUID | None = None, limit: Limit = 20, cursor: Cursor = None,
 ) -> BaseModel:

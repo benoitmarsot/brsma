@@ -202,8 +202,8 @@ button:disabled {
   padding: 0 0.2rem 0.2rem;
 }
 
-.discussion-list .page-actions, .discussion-transcript .page-actions {
-  margin: 0.35rem 0;
+.discussion-transcript {
+  overflow-anchor: none;
 }
 
 .discussion-list ul, .discussion-transcript ol:not(.chat-markdown ol) {
@@ -497,8 +497,19 @@ fieldset {
   margin: 0.75rem 0;
 }
 
-.page-actions button {
-  font-size: 0.875rem;
+.scroll-marker {
+  min-height: 1px;
+  position: relative;
+}
+
+.scroll-loading-older {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+  background: #f6f9fc;
 }
 
 .table-scroll {

@@ -119,8 +119,8 @@ function AccountForm({ api, account, onSaved, onRefresh }: {
           <div className="subpanel">
             <p className="muted">Link to an existing household, or leave this account ungrouped.</p>
             {household && <div className="actions"><span className="wrap">Linked household: <RecordLabel api={api} kind="household" id={household} /></span><button type="button" className="secondary" onClick={() => setHousehold("")}>Unlink</button></div>}
-            <Pages<Page<Named>> api={api} url="/households">
-              {({ items }) => <Field label="Household (optional)" help="Only active households can be newly linked. Use the page controls to find more households.">
+            <Pages<Page<Named>> api={api} url="/households" loadOptions showRefresh={false}>
+              {({ items }) => <Field label="Household (optional)" help="Only active households can be newly linked.">
                 {(id) => <select id={id} value={household} onChange={(e) => setHousehold(e.target.value)}>
                   <option value="">No household</option>
                   {household && !items.some((item) => item.id === household && item.status === "ACTIVE")

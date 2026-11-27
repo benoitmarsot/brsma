@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { FormEvent, ReactNode, RefObject } from "react";
 import type { Api } from "./api";
 
 export function Help({ label, children }: { label: string; children: ReactNode }) {
@@ -68,32 +68,96 @@ function ReadRequest<T>({ api, url, revision, children }: ReadProps<T>) {
   return <>{children(result.data)}</>;
 }
 
-type PagesProps<T> = ReadProps<T> & { showRefresh?: boolean };
+type ScrollPage = { next_cursor: string | null; items?: { id: string }[] };
+type PagesProps<T> = Omit<ReadProps<T>, "revision"> & {
+  showRefresh?: boolean;
+  loadOptions?: boolean;
+  prependIn?: RefObject<HTMLDivElement | null>;
+  merge?: (previous: T, page: T) => T;
+};
 
-export function Pages<T extends { next_cursor: string | null }>({ url, ...props }: PagesProps<T>) {
-  return <PageRequest key={url} url={url} {...props} />;
+function appendPage<T extends ScrollPage>(previous: T, page: T): T {
+  if (!previous.items || !page.items) return page;
+  const seen = new Set(previous.items.map((row) => row.id));
+  return { ...page, items: [...previous.items, ...page.items.filter((row) => !seen.has(row.id))] };
 }
 
-function PageRequest<T extends { next_cursor: string | null }>({ api, url, revision, children, showRefresh = true }: PagesProps<T>) {
-  const [trail, setTrail] = useState<string[]>([]);
+export function Pages<T extends ScrollPage>({ url, ...props }: PagesProps<T>) {
   const [reload, setReload] = useState(0);
-  const cursor = trail.at(-1);
-  const pageUrl = cursor ? `${url}${url.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}` : url;
+  return <PageRequest key={`${url}:${reload}`} url={url} {...props} onRefresh={() => setReload((value) => value + 1)} />;
+}
+
+function PageRequest<T extends ScrollPage>({
+  api, url, children, showRefresh = true, loadOptions, prependIn, merge = appendPage, onRefresh,
+}: PagesProps<T> & { onRefresh: () => void }) {
+  const [data, setData] = useState<T>();
+  const [cursor, setCursor] = useState<string | null | undefined>(null);
+  const [error, setError] = useState("");
+  const marker = useRef<HTMLDivElement>(null);
+  const previousScroll = useRef<{ top: number; height: number } | null>(null);
+  const next = data?.next_cursor;
+
+  useEffect(() => {
+    if (cursor === undefined) return;
+    const request = new AbortController();
+    const pageUrl = cursor === null ? url : `${url}${url.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`;
+    api<T>(pageUrl, { signal: request.signal }).then(
+      (page) => {
+        if (request.signal.aborted) return;
+        const scroll = cursor !== null ? prependIn?.current : null;
+        if (scroll) previousScroll.current = { top: scroll.scrollTop, height: scroll.scrollHeight };
+        setData(data ? merge(data, page) : page);
+        setCursor(undefined);
+      },
+      (error: unknown) => {
+        if (request.signal.aborted) return;
+        setError(message(error));
+        setCursor(undefined);
+      },
+    );
+    return () => request.abort();
+  }, [api, url, cursor, data, merge, prependIn]);
+
+  useLayoutEffect(() => {
+    const scroll = prependIn?.current;
+    const before = previousScroll.current;
+    if (scroll && before) scroll.scrollTop = before.top + scroll.scrollHeight - before.height;
+    previousScroll.current = null;
+  }, [data, prependIn]);
+
+  useEffect(() => {
+    const target = marker.current;
+    if (!target || !next || cursor !== undefined || error) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        setCursor(next);
+      }
+    }, { root: prependIn?.current ?? null });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [next, cursor, error, prependIn]);
+
+  const more = <div ref={marker} className="scroll-marker">
+    {cursor !== undefined && <p role="status" className={prependIn && data ? "scroll-loading-older" : undefined}>
+      {data ? "Loading more..." : "Loading..."}
+    </p>}
+    {error && <>
+      <p role="alert">{error}</p>
+      <button type="button" className="secondary" onClick={() => {
+        setError("");
+        setCursor(next ?? null);
+      }}>Retry</button>
+    </>}
+  </div>;
   return (
     <>
-      {(showRefresh || cursor) && (
-        <div className="actions page-actions">
-          {showRefresh && <button type="button" className="secondary" onClick={() => { setTrail([]); setReload(reload + 1); }}>Refresh from first page</button>}
-          {cursor && <button type="button" className="secondary" onClick={() => setTrail(trail.slice(0, -1))}>Previous page</button>}
-        </div>
-      )}
-      <Read<T> key={reload} api={api} url={pageUrl} revision={cursor ? undefined : revision}>
-        {(page) => <>{children(page)}{page.next_cursor && (
-          <button type="button" className="secondary" onClick={() => {
-            if (page.next_cursor) setTrail([...trail, page.next_cursor]);
-          }}>Next page</button>
-        )}</>}
-      </Read>
+      {showRefresh && <div className="actions">
+        <button type="button" className="secondary" onClick={onRefresh}>Refresh</button>
+      </div>}
+      {(prependIn || loadOptions) && more}
+      {data && children(data)}
+      {!prependIn && !loadOptions && more}
     </>
   );
 }

@@ -246,7 +246,10 @@ class SaleSuggestion(BaseModel):
 class Holding(BaseModel):
     id: UUID
     sleeve_id: UUID
+    sleeve_name: str
     security_id: UUID
+    security_symbol: str
+    security_name: str
     quantity: Units
     adjusted_cost_basis: Money
     created_at: AwareDatetime

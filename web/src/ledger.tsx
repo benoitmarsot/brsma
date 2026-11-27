@@ -35,6 +35,8 @@ type TaxLot = {
   created_at: string;
 };
 type LotDetail = TaxLot & { ledger_version: number; disposals: Disposal[]; next_cursor: string | null };
+const appendDisposals = (previous: LotDetail, page: LotDetail): LotDetail =>
+  ({ ...page, disposals: [...previous.disposals, ...page.disposals] });
 type Audit = {
   id: string; actor_id: string; request_id: string; resource_type: string; resource_id: string; transaction_id: string | null;
   action: string; reason: string | null; changes: Record<string, unknown>; created_at: string;
@@ -329,7 +331,7 @@ function PostForm({ api, path, onSaved }: { api: Api; path: string; onSaved: (ev
           {specific && <div className="subpanel">
             <p className="muted">Choose a different open lot per row. The selected quantities must add up to the sale quantity.</p>
             {!sleeve || !security ? <p>Choose a sleeve and security first.</p> : <>
-              {lots.length > 0 && <Pages<LedgerPage<TaxLot>> api={api} url={withQuery(`${path}/tax-lots`, {
+              {lots.length > 0 && <Pages<LedgerPage<TaxLot>> api={api} loadOptions url={withQuery(`${path}/tax-lots`, {
                 sleeve_id: sleeve, security_id: security, state: "OPEN",
               })}>{({ items }) => lots.map((key, index) => <div key={key} className="field-grid">
               <Field label={`Lot ${index + 1}`} help="Identify the lot by its acquisition date, remaining units, and cost basis.">
@@ -438,7 +440,7 @@ function TaxLots({ api, path }: { api: Api; path: string }) {
     </Panel>
     {selected && <Panel title="Lot details" description="Original and remaining lot balances. Reversed disposals remain visible for audit.">
       <button type="button" className="secondary" onClick={() => setSelected("")}>Close details</button>
-      <Pages<LotDetail> api={api} url={`${path}/tax-lots/${selected}`}>
+      <Pages<LotDetail> api={api} url={`${path}/tax-lots/${selected}`} merge={appendDisposals}>
         {(lot) => <>
           <DetailList entries={[
             ["Sleeve", <RecordLabel api={api} kind="sleeve" id={lot.sleeve_id} accountPath={path} />],

@@ -183,17 +183,22 @@ class LedgerRepository:
     ) -> list[Holding]:
         params: dict[str, object] = {"limit": limit}
         query = """
-            SELECT id, sleeve_id, security_id, quantity, adjusted_cost_basis, created_at
-            FROM core.holding
-            WHERE tenant_id = :tenant AND account_id = :account AND quantity > 0
+            SELECT h.id, h.sleeve_id, sl.name AS sleeve_name, h.security_id,
+                   s.symbol AS security_symbol, s.name AS security_name,
+                   h.quantity, h.adjusted_cost_basis, h.created_at
+            FROM core.holding AS h
+            JOIN core.sleeve AS sl
+              ON (sl.tenant_id, sl.account_id, sl.id) = (h.tenant_id, h.account_id, h.sleeve_id)
+            JOIN core.security AS s ON (s.tenant_id, s.id) = (h.tenant_id, h.security_id)
+            WHERE h.tenant_id = :tenant AND h.account_id = :account AND h.quantity > 0
         """
         if sleeve_id is not None:
-            query += " AND sleeve_id = :sleeve"
+            query += " AND h.sleeve_id = :sleeve"
             params["sleeve"] = sleeve_id
         if after is not None:
-            query += " AND (created_at, id) > (:created, :id)"
+            query += " AND (h.created_at, h.id) > (:created, :id)"
             params.update(created=after[0], id=after[1])
-        query += " ORDER BY created_at, id LIMIT :limit"
+        query += " ORDER BY h.created_at, h.id LIMIT :limit"
         rows = self._execute(query, **params).mappings()
         return [Holding.model_validate(dict(row)) for row in rows]
 
