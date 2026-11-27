@@ -520,6 +520,50 @@ No orders are routed and no ledger balances change.
 
 ## 8. Phase 3: execution and compliance contract
 
+### Local paper implementation
+
+The local simulator exposes `/api/v1/orders`. It does not route orders to any
+broker or implement a broker callback, live settlement calendar, or custodian
+reconciliation. It uses the installation's normal ledger; use synthetic data.
+See [setup](SETUP.md#phase-3-local-paper-orders) for permissions and flags.
+
+| Endpoint (relative to `/api/v1`) | Purpose |
+| --- | --- |
+| `GET /orders`, `GET /orders/{batch_id}` | List and inspect local batches |
+| `POST /orders/approvals` | Create a review batch from the caller's saved `proposal_ids` |
+| `POST /orders/{batch_id}/actions` | `APPROVE`, `REJECT`, `ACKNOWLEDGE`, or `CANCEL` |
+| `POST /orders/batch` | Queue the caller's independently approved proposal IDs and reserve the affected accounts |
+| `GET /orders/{batch_id}/fills`, `POST /orders/{batch_id}/fills` | List or record immutable simulated fills |
+| `GET /orders/{batch_id}/reconciliation` | Compare recorded fill allocations with local cash, ledger and settlement links |
+
+All writes require `Idempotency-Key` (24-hour replay). A REST fill also takes
+a stable `id` UUID, `block_id`, `quantity`, `unit_price`, and optional `fees`.
+Keep the same key and UUID on retry; a recorded fill ID cannot post again.
+Approval, queueing, and acknowledgement revalidate expiry,
+price freshness, versions, selected sale lots, projected concentration, and
+settled buy funding. Acknowledgement consumes the local outbox and posts no
+trades. Account reservations run from queueing until completion or cancellation.
+
+- Only IRA accounts are eligible. Proposals with hypothetical cash flows are
+  ineligible. Phase 2's immutable `execution_eligible: false` is not overwritten
+  when the simulator independently validates a batch.
+- Simulated settlement is the next weekday (no market holidays). Deposits
+  count as settled; buys and withdrawals debit settled cash; paper-sale proceeds
+  count on their simulated settlement date. Ordinary sale proceeds and dividends
+  do not count as settled funding. Sales in the same batch do not fund its buys at
+  submission. Actual fill consideration and fees count against the settled-cash
+  floor for a buy.
+- Fills respect approved limit prices, increments, and sale lots. Concentration
+  during fills uses the approved snapshot as fixed marks, actual cash and holdings
+  after each allocation, and rejects new or worsened breaches. This is not a
+  live market or tax compliance check.
+- Partial fills allocate proportionally to remaining quantities in tradable
+  increments, with stable account and sleeve tie-breaking. No order changes
+  holdings before a fill; fills, ledger allocations, and state updates commit
+  together. Paper fills cannot be reversed through the ordinary ledger route.
+
+### Live routing requirements (not implemented)
+
 ### `POST /orders/batch`
 
 Accept approved proposal IDs, not client-rewritten trades. Revalidate:

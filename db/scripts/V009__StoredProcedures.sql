@@ -42,6 +42,13 @@ create trigger rebalance_proposal_immutable
     before update or delete on core.rebalance_proposal
     for each row execute function core.reject_immutable_change();
 
+drop trigger if exists paper_fill_immutable on core.paper_order_fill;
+create trigger paper_fill_immutable before update or delete on core.paper_order_fill
+    for each row execute function core.reject_immutable_change();
+drop trigger if exists paper_posting_immutable on core.paper_order_posting;
+create trigger paper_posting_immutable before update or delete on core.paper_order_posting
+    for each row execute function core.reject_immutable_change();
+
 create or replace function core.guard_model_version()
 returns trigger
 language plpgsql

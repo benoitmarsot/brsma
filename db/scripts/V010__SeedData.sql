@@ -214,7 +214,7 @@ begin
                 "tools": ["sma_list_accounts", "sma_get_drift"],
                 "instructions": [
                     "Resolve the requested account and call sma_get_drift. Never substitute ledger cost basis or old quotes for NAV.",
-                    "Distinguish pinned master weights from effective targets. Report the ledger version and price snapshot time, and call out unassigned, zero-NAV, restricted, and unmodeled positions."
+                    "Distinguish pinned master weights from effective targets. Report the ledger version and price snapshot time, and call out unassigned, zero-NAV, restrgit push origin mainicted, and unmodeled positions."
                 ]
             }$definition$::jsonb),
             ('portfolio.preview_rebalance', 1, $definition$
@@ -227,6 +227,22 @@ begin
                     "Resolve requested accounts. Collect the lot method (FIFO, LIFO or HIFO) before proposing a new simulation. Only include explicitly requested hypothetical cash flows as signed decimal strings.",
                     "Saving a simulation requires confirmation. Never post cash, trade, or route orders to support a simulation.",
                     "When reviewing a saved proposal, use its exact ID from the user or a confirmed system message. Report expiry, unresolved constraints and compliance not evaluated. Never call it executable."
+                ]
+            }$definition$::jsonb),
+            ('portfolio.paper_orders', 1, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review local paper order batches, request independent approval, submit or cancel an approved batch, and review or record simulated fills. No real orders.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_paper_batches", "sma_get_paper_batch", "sma_list_paper_fills", "sma_reconcile_paper_batch",
+                          "sma_request_paper_approval", "sma_decide_paper_approval", "sma_submit_paper_batch",
+                          "sma_acknowledge_paper_batch", "sma_cancel_paper_batch", "sma_record_paper_fill"],
+                "instructions": [
+                    "This is local paper trading only. Never describe a paper batch or fill as a real trade, and never invoke manual ledger posting as a substitute.",
+                    "Accept exact saved proposal IDs for an approval request or submission. If the user has not already reviewed the batch, read it and show the trades in a read-only turn before proposing approval or rejection. The requester cannot approve their own batch.",
+                    "One confirmed operation per turn. Do not combine approval, submission, simulator acknowledgement or a fill. Never invoke a write without an explicit user request.",
+                    "For a fill, resolve its block and collect the exact quantity, unit price, and fees from the user; zero fees if omitted. Do not invent economics or replay a prior fill without a new request.",
+                    "Read back uncertain statuses. Explain any reconciliation mismatch; do not make manual ledger corrections."
                 ]
             }$definition$::jsonb)
         ), shipped_definitions as (

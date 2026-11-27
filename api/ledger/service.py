@@ -34,6 +34,7 @@ from ledger.dto import (
     Withdrawal,
 )
 from ledger.repository import LedgerRepository
+from ledger.paper import PAPER_SOURCE, check_order_reservation
 from portfolio.catalog import SecurityCatalog
 
 
@@ -343,8 +344,13 @@ class LedgerService:
 
     def _submit(
         self, payload: Posting | ReversalRequest, key: str, *, reverses_id: UUID | None = None,
+        paper_batch: UUID | None = None, paper_consideration: Decimal | None = None,
     ) -> TransactionResponse:
         path = TRANSACTIONS_PATH.format(account_id=self.repo.account_id)
+        if paper_batch is not None:
+            path += "/paper-fill"
+        elif not isinstance(payload, ReversalRequest) and payload.source.upper() == PAPER_SOURCE:
+            raise Problem(422, "RESERVED_LEDGER_SOURCE", "Paper execution events can only be recorded by the simulator.")
         if reverses_id is not None:
             path += f"/{reverses_id}/reverse"
         fingerprint = _fingerprint(payload)
@@ -359,12 +365,15 @@ class LedgerService:
                     return TransactionResponse.model_validate(replay["response_body"])
 
                 account = self._account(lock=True)
+                check_order_reservation(self.repo.session, self.principal.tenant_id, self.repo.account_id, paper_batch)
                 if account["status"] != "ACTIVE":
                     raise Problem(409, "ACCOUNT_ARCHIVED", "Archived accounts cannot receive transactions.")
                 latest = self.repo.latest_unreversed()
                 if isinstance(payload, ReversalRequest):
                     assert reverses_id is not None
                     original = self._transaction(reverses_id)
+                    if original.source == PAPER_SOURCE:
+                        raise Problem(409, "PAPER_FILL_IMMUTABLE", "Paper fills cannot be reversed as manual events.")
                     if latest is None or original.id != latest.id:
                         raise Problem(409, "REVERSAL_NOT_LATEST", "Only the latest unreversed event can be reversed.")
                     event = TransactionFields(
@@ -402,7 +411,7 @@ class LedgerService:
                     effects = self._reverse(original, lots)
                 else:
                     assert not isinstance(payload, ReversalRequest)
-                    effects = self._post(payload, lots, account["tax_status"] == "TAXABLE")
+                    effects = self._post(payload, lots, account["tax_status"] == "TAXABLE", consideration=paper_consideration)
 
                 cash, posted = self.repo.cash_state(event.sleeve_id)
                 if cash != posted:
@@ -434,7 +443,18 @@ class LedgerService:
                 raise Problem(409, "EXTERNAL_EVENT_EXISTS", "This source event is already posted.") from exc
             raise
 
-    def _post(self, payload: Posting, lots: builtins.list[TaxLot], taxable: bool) -> _Effects:
+    def post_paper_fill(self, payload: Buy | Sell, batch_id: UUID, consideration: Decimal) -> TransactionResponse:
+        require_scope(self.principal, "orders:simulate")
+        assert payload.source == PAPER_SOURCE and payload.external_event_id is not None
+        if consideration <= 0 or abs(Fraction(consideration) - Fraction(payload.quantity) * Fraction(payload.unit_price)) >= Fraction(1, 10**8):
+            raise Problem(422, "INVALID_FILL_CONSIDERATION", "The allocated consideration does not match the fill economics.")
+        return self._submit(
+            payload, payload.external_event_id, paper_batch=batch_id, paper_consideration=consideration,
+        )
+
+    def _post(
+        self, payload: Posting, lots: builtins.list[TaxLot], taxable: bool, *, consideration: Decimal | None = None,
+    ) -> _Effects:
         if isinstance(payload, (Dividend, Buy, Sell)):
             security = self.repo.find_security(payload.security_id)
             if security is None:
@@ -448,7 +468,7 @@ class LedgerService:
             if isinstance(payload, Buy):
                 self._validate_purchase(payload.security_id, security["sector"], security["esg_tags"])
         if isinstance(payload, (Buy, Sell)):
-            gross = Fraction(payload.quantity) * Fraction(payload.unit_price)
+            gross = Fraction(consideration) if consideration is not None else Fraction(payload.quantity) * Fraction(payload.unit_price)
             if isinstance(payload, Buy):
                 return _Effects(cash=-_money(gross + Fraction(payload.fees)), open_lot=True)
             if payload.fees > gross:

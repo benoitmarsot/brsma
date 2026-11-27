@@ -157,6 +157,7 @@ skill keys for the operations already implemented in BR-SMA:
 | `ledger.review_account` | Use holdings for trade-date cash and positions, tax-lot tools for basis and lot details, or transactions for activity in an explicit date range. Show what was covered; don't present book values as market values or trade-date cash as settled cash. |
 | `ledger.post_transaction` | Resolve the account, sleeve, and security by ticker. If a buy needs a new equity, propose its import separately. For a mock buy, prefill missing date, price, and fees from today, the last Alpaca IEX trade, and zero, respectively. A `BUY` or `SELL` posts a ledger event; it does not route an order. |
 | `ledger.reverse_transaction` | Look up the original transaction and collect a reason. Apply the server's confirmation policy, submit the reversal, and report both transaction IDs. Never describe a reversal as deleting the original. |
+| `portfolio.paper_orders` | Review local batches and fills. Confirm each requested approval, submission, cancellation, simulator acknowledgement, or fill separately. Approval requires a user other than the requester. |
 
 Example `definition` JSONB for revision 1 of a narrower
 `accounts.create_sleeve` skill (the key and revision are stored outside the
@@ -183,7 +184,7 @@ External hosts can compose these tools without loading the BR-SMA skill definiti
 ## 3. Shared portfolio tools and write controls
 
 The [Accounts](../api/accounts/controller.py), [Ledger](../api/ledger/controller.py),
-and [Phase 2 portfolio](../api/portfolio) operations share `/mcp`.
+and [portfolio](../api/portfolio) operations, including local paper orders, share `/mcp`.
 Each tool calls the same application service as the API.
 
 | Group | Tool names | Required scope |
@@ -204,7 +205,22 @@ Each tool calls the same application service as the API.
 | Portfolio setup | `sma_assign_model`, `sma_create_restriction`, `sma_update_restriction` | `accounts:write` |
 | Valuation | `sma_get_drift`, `sma_get_rebalance_proposal` | `accounts:read` and `ledger:read` |
 | Rebalance | `sma_preview_rebalance` | `accounts:write` and `ledger:read` |
+| Paper orders | `sma_list_paper_batches`, `sma_get_paper_batch`, `sma_list_paper_fills`, `sma_reconcile_paper_batch` | `orders:read` |
+| Paper orders | `sma_request_paper_approval` | `orders:prepare` |
+| Paper orders | `sma_decide_paper_approval` | `orders:approve` |
+| Paper orders | `sma_submit_paper_batch`, `sma_acknowledge_paper_batch`, `sma_cancel_paper_batch` | `orders:submit` |
+| Paper orders | `sma_record_paper_fill` | `orders:simulate` |
 
+- **Paper orders:** Request approval or submit with `payload.proposal_ids` (saved
+  proposal UUIDs). Approval takes `batch_id` and `decision` (`APPROVE` or `REJECT`).
+  A fill takes `batch_id` and `payload` with `block_id`, `quantity`, `unit_price`,
+  and optional `fees` (decimal strings). Chat confirmations and direct MCP derive
+  a stable fill ID from the batch, authenticated caller, and operation key; reuse
+  the same MCP `idempotency_key` for a retry, and use a new key for a distinct
+  fill. REST additionally requires a caller-supplied fill UUID. Acknowledgement
+  and cancellation do not post fills. A simulated fill writes to the local
+  ledger without contacting a broker. Use `orders:read` to review exact trades,
+  allocations, and reconciliation before or after a write.
 - **Accounts:** Use UUIDs for detail calls and `limit`/`cursor` for lists.
   Sleeve operations are scoped to `account_id`. Creates take a typed `payload`;
   updates take a typed patch and `expected_version`. Archival is a versioned

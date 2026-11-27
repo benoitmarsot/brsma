@@ -119,8 +119,9 @@ export function DriftWorkspace({ api, accountPath }: { api: Api; accountPath: st
   </Panel>;
 }
 
-export function RebalanceWorkspace({ api, canPreview, canReadLedger, sourceProposal }: {
+export function RebalanceWorkspace({ api, canPreview, canReadLedger, sourceProposal, onRequestApproval }: {
   api: Api; canPreview: boolean; canReadLedger: boolean; sourceProposal: string;
+  onRequestApproval: ((proposalId: string) => void) | undefined;
 }) {
   const [selected, setSelected] = useState(sourceProposal);
   const [lookup, setLookup] = useState(sourceProposal);
@@ -152,9 +153,9 @@ export function RebalanceWorkspace({ api, canPreview, canReadLedger, sourcePropo
         <button type="submit" className="secondary">Open proposal</button>
       </form>
     </Panel>
-    {selected && (local?.status === "SUCCEEDED" ? <ProposalView api={api} proposal={local.proposal} /> :
+    {selected && (local?.status === "SUCCEEDED" ? <ProposalView api={api} proposal={local.proposal} onRequestApproval={onRequestApproval} /> :
       <Read<Proposal> api={api} url={`/rebalance/proposals/${encodeURIComponent(selected)}`} revision={revision}>
-        {(proposal) => <ProposalView api={api} proposal={proposal} />}
+        {(proposal) => <ProposalView api={api} proposal={proposal} onRequestApproval={onRequestApproval} />}
       </Read>)}
   </>;
 }
@@ -208,11 +209,13 @@ function BatchForm({ api, onResults }: { api: Api; onResults: (rows: BatchResult
   </Panel>;
 }
 
-function ProposalView({ api, proposal }: { api: Api; proposal: Proposal }) {
+function ProposalView({ api, proposal, onRequestApproval }: {
+  api: Api; proposal: Proposal; onRequestApproval: ((proposalId: string) => void) | undefined;
+}) {
   const names = new Map(proposal.security_metadata.map((item) => [item.id, item.symbol]));
   const symbol = (id: string) => names.get(id) ?? id;
   const expired = Date.parse(proposal.expires_at) <= Date.now();
-  return <Panel title="Saved rebalance proposal" description="Simulation only. This proposal cannot be submitted as an order.">
+  return <Panel title="Saved rebalance proposal" description="This preview is not an order. Local paper execution requires independent approval.">
     <DetailList entries={[
       ["Account", <RecordLabel api={api} kind="account" id={proposal.current.account_id} />],
       ["Proposal ID", <span className="wrap">{proposal.id}</span>],
@@ -224,6 +227,9 @@ function ProposalView({ api, proposal }: { api: Api; proposal: Proposal }) {
     ]} />
     {proposal.requires_posted_flow_and_fresh_preview &&
       <p>The cash flow was not posted. A real cash event and a fresh proposal are required before any future execution.</p>}
+    {onRequestApproval && !expired && !proposal.requires_posted_flow_and_fresh_preview &&
+      proposal.sleeves.some((sleeve) => sleeve.orders.length > 0) &&
+      <button type="button" className="secondary" onClick={() => onRequestApproval(proposal.id)}>Review for paper approval</button>}
     <Warnings items={proposal.warnings} />
     <PriceDetails drift={proposal.current} symbol={symbol} />
     {proposal.sleeves.map((sleeve) => <section key={sleeve.sleeve_id} className="subpanel">

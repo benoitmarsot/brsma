@@ -23,6 +23,7 @@ from accounts.dto import (
 from accounts.repository import AccountRepository
 from api_dependencies import cursor_serializer
 from api_errors import Problem
+from ledger.paper import check_order_reservation
 from auth import Principal, require_scope
 
 
@@ -261,6 +262,8 @@ class AccountService:
                 self._validate_household(requested.household_id)
             if requested.tax_status != before.tax_status and before.ledger_version > 0:
                 raise Problem(409, "TAX_STATUS_LOCKED", "Tax status cannot change after ledger activity.")
+            if requested.status == "ARCHIVED":
+                check_order_reservation(self.repository.session, self.principal.tenant_id, account_id)
             if requested.status == "ARCHIVED" and self.repository.has_balances(account_id):
                 raise Problem(409, "ACCOUNT_NOT_EMPTY", "All sleeve balances and positions must be zero.")
 

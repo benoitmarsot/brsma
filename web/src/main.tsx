@@ -104,7 +104,7 @@ function App() {
           {error && <p role="alert">{error}</p>}
           <PhaseOne api={api} sourceAccount={sourceAccount} sourceProposal={sourceProposal} onAccountChange={setAccountId}
             canWrite={scopes.has("accounts:write")} canReadLedger={scopes.has("ledger:read")}
-            canWriteLedger={scopes.has("ledger:write")} />
+            canWriteLedger={scopes.has("ledger:write")} scopes={scopes} />
         </div>
         <PaneDivider className="assistant-resize" label="Assistant width" controls="assistant-panel"
           reverse min={minAssistantWidth} max={maxAssistantWidth} value={assistantWidth} onResize={setAssistantWidth} />

@@ -143,6 +143,43 @@ before saving a preview or changing configuration. External MCP clients use the
 same tools with `mcp:use`, the operation's scopes, and an `idempotency_key` for
 POST-equivalent operations. MCP does not depend on the built-in skill seed.
 
+### Phase 3 local paper orders
+
+1. Run **Run Database Creator** before restarting the updated API, even if
+   paper trading stays disabled: ledger writes check the new reservation table.
+   To enable paper orders, set `SMA_PAPER_ORDERS_ENABLED=1` and
+   `SMA_PAPER_MAX_SECURITY_WEIGHT` to your chosen account-level limit as a
+   decimal fraction (greater than zero and at most one). Use synthetic IRA
+   accounts; taxable accounts are blocked until tax compliance is implemented.
+2. Grant `orders:read` to paper order reviewers. The proposal owner needs
+   `orders:prepare` to request approval and `orders:submit` to queue it. Grant
+   `orders:approve` to a separate user. Local acknowledgement requires
+   `orders:submit` and a user other than the approver; fill entry requires
+   `orders:simulate`. `orders:submit` also permits cancellation. These are
+   tenant-wide permissions; grant only those needed for each role.
+3. Generate an unexpired Rebalance proposal with no hypothetical cash flow.
+   Choose **Review for paper approval** or open **Orders** and paste the proposal
+   IDs. The other user reviews the exact batch and approves or rejects it. The
+   owner queues the approved proposal IDs, then a non-approver acknowledges
+   the batch in the simulator. Complete approval, queueing, and acknowledgement
+   before the proposal expires. If a queued batch expires, cancel it to release
+   its account reservations and generate a new preview.
+4. In **Orders**, enter a block, quantity, unit price, and total fees for each
+   simulated fill. Review the ledger allocations and local reconciliation.
+   Cancelling releases the unfilled remainder; it never reverses existing fills.
+   Active reservations block manual ledger postings and reversals on the affected
+   accounts. Use a separate database from any real-money ledger.
+
+Acknowledgement does not execute or post trades. The only fills are ones you
+enter. A fill posts to this installation's ledger; it never contacts a broker.
+The [paper execution rules](SMA_TECHNICAL_SPECIFICATION.md#local-paper-implementation)
+describe simulated settled cash, concentration, and weekday-only T+1.
+
+For chat, enable the [database-backed workflows](#database-backed-portfolio-workflows)
+and assign `ai:chat` plus the appropriate order scopes. The `portfolio.paper_orders`
+skill asks for a separate confirmation per write. For direct MCP use the
+[paper tools and scopes](AI_TECHNICAL_SPECIFICATION.md#3-shared-portfolio-tools-and-write-controls).
+
 ## Start local Keycloak (macOS)
 
 Open Docker Desktop and wait for Docker to start. Then restart the existing
@@ -247,6 +284,16 @@ the existing role-restricted `accounts:write` scope as a default on `brsma-web`.
 Do not make either scope a realm-wide default. Use **Client scopes > Evaluate**
 for `brsma-dev` to verify the audience, tenant, and expected scopes, then sign
 out and back in.
+
+For local paper trading, give `brsma-dev-full-access` all five order scopes:
+`orders:read`, `orders:prepare`, `orders:approve`, `orders:submit`, and
+`orders:simulate`. In the `brsma` realm, create each as an OpenID Connect
+client scope with **Include in token scope** enabled. Under each scope's
+**Scope** tab, assign the `brsma-dev-full-access` realm role. Add the five
+scopes as **Default** client scopes on `brsma-web`, not as realm-wide defaults.
+Use **Client scopes > Evaluate** to check that a full-access user's token
+has all five and that a user without the role does not inherit them. Sign out
+and back in. Even with all five scopes, a user cannot approve their own batch.
 
 Vite development defaults to `https://localhost:8443` for Keycloak. Use a
 certificate trusted by the browser. For other environments, set
@@ -359,14 +406,15 @@ limits here are per process.
 
 ## External MCP setup
 
-The optional Streamable HTTP endpoint exposes the shared Accounts and Ledger
-catalog. It does not use BR-SMA's model keys or select skills for the host.
+The optional Streamable HTTP endpoint exposes the shared Accounts, Ledger,
+portfolio, and local paper order tools. It does not use BR-SMA's model keys or
+select skills for the host.
 
 1. Install the updated [API requirements](../api/requirements.txt).
 2. Register the intended MCP host as a separate Keycloak OAuth client using
    authorization code with PKCE and its exact redirect URI. Use the existing
    trusted tenant mapping and configure the client to issue a delegated
-   user token with `mcp:use` and only the account, ledger, or audit scopes
+   user token with `mcp:use` and only the application scopes
    needed for the intended tools.
    The token's only audience must be the canonical public `/mcp` URL, not
    `brsma-api`. Do not add this audience or `mcp:use` to `brsma-web`.

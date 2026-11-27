@@ -125,6 +125,66 @@ create table if not exists core.rebalance_proposal (
     proposal jsonb not null
 );
 
+create table if not exists core.paper_order_batch (
+    tenant_id uuid not null,
+    id uuid not null,
+    created_by varchar(255) not null,
+    approved_by varchar(255),
+    created_at timestamptz not null,
+    state varchar(24) not null check (state in ('CREATED', 'APPROVED', 'QUEUED', 'SUBMITTED',
+        'PARTIALLY_FILLED', 'FILLED', 'REJECTED', 'CANCEL_REQUESTED', 'CANCELLED')),
+    proposal_ids uuid[] not null,
+    document jsonb not null,
+    primary key (tenant_id, id)
+);
+
+create table if not exists core.paper_order_claim (
+    tenant_id uuid not null,
+    proposal_id uuid not null,
+    batch_id uuid not null,
+    primary key (tenant_id, proposal_id),
+    foreign key (tenant_id, batch_id) references core.paper_order_batch(tenant_id, id)
+);
+
+create table if not exists core.paper_order_reservation (
+    tenant_id uuid not null,
+    account_id uuid not null,
+    batch_id uuid not null,
+    primary key (tenant_id, account_id),
+    foreign key (tenant_id, batch_id) references core.paper_order_batch(tenant_id, id)
+);
+
+create table if not exists core.paper_order_outbox (
+    tenant_id uuid not null,
+    batch_id uuid not null,
+    state varchar(16) not null check (state in ('PENDING', 'ACKNOWLEDGED', 'CANCELLED')),
+    created_at timestamptz not null default now(),
+    acknowledged_at timestamptz,
+    primary key (tenant_id, batch_id),
+    foreign key (tenant_id, batch_id) references core.paper_order_batch(tenant_id, id)
+);
+
+create table if not exists core.paper_order_fill (
+    tenant_id uuid not null,
+    id uuid not null,
+    batch_id uuid not null,
+    block_id uuid not null,
+    created_at timestamptz not null,
+    settle_date date not null,
+    document jsonb not null,
+    primary key (tenant_id, id),
+    foreign key (tenant_id, batch_id) references core.paper_order_batch(tenant_id, id)
+);
+
+create table if not exists core.paper_order_posting (
+    tenant_id uuid not null,
+    transaction_id uuid not null,
+    fill_id uuid not null,
+    settle_date date not null,
+    primary key (tenant_id, transaction_id),
+    foreign key (tenant_id, fill_id) references core.paper_order_fill(tenant_id, id)
+);
+
 create table if not exists core.ledger_transaction (
     id uuid not null default gen_random_uuid(),
     tenant_id uuid not null,

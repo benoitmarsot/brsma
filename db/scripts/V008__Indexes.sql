@@ -1,6 +1,12 @@
 SET ROLE ${DB_SMA_USERNAME};
 SET search_path TO public;
 
+CREATE INDEX IF NOT EXISTS paper_order_tenant_created ON core.paper_order_batch(tenant_id, created_at, id);
+CREATE UNIQUE INDEX IF NOT EXISTS paper_order_open_approval ON core.paper_order_batch(tenant_id, created_by, proposal_ids)
+    WHERE state IN ('CREATED', 'APPROVED');
+CREATE INDEX IF NOT EXISTS paper_fill_batch_created ON core.paper_order_fill(tenant_id, batch_id, created_at, id);
+
+
 -- Indexes should use IF NOT EXISTS to ensure idempotency
 CREATE INDEX IF NOT EXISTS household_tenant_created ON core.household(tenant_id, created_at, id);
 

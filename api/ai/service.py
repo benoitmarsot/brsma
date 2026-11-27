@@ -30,6 +30,13 @@ def confirmation_message(tool: str, result: Mapping[str, object]) -> str:
         return f"Ledger {result['type']} transaction {result['id']} posted on {day}."
     if operation == "reverse_transaction":
         return f"Ledger transaction {result['reverses_id']} reversed on {day} (reversal {result['id']})."
+    if operation == "record_paper_fill":
+        return f"Local paper fill {result['id']} was posted to the paper ledger on {day}. No broker was contacted."
+    if operation in {
+        "request_paper_approval", "decide_paper_approval", "submit_paper_batch",
+        "acknowledge_paper_batch", "cancel_paper_batch",
+    }:
+        return f"Local paper batch {result['id']}: {result['state']}. No broker was contacted."
     if operation == "preview_rebalance":
         rows = result["results"]
         assert isinstance(rows, list)

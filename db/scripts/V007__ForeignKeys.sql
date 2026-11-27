@@ -66,6 +66,18 @@ BEGIN
         alter table core.rebalance_proposal add constraint rebalance_proposal_fk_account
             foreign key (tenant_id, account_id) references core.account(tenant_id, id);
     end if;
+    if not exists (select 1 from pg_constraint where conname = 'paper_order_reservation_account_fk') then
+        alter table core.paper_order_reservation add constraint paper_order_reservation_account_fk
+            foreign key (tenant_id, account_id) references core.account(tenant_id, id);
+    end if;
+    if not exists (select 1 from pg_constraint where conname = 'paper_order_claim_proposal_fk') then
+        alter table core.paper_order_claim add constraint paper_order_claim_proposal_fk
+            foreign key (tenant_id, proposal_id) references core.rebalance_proposal(tenant_id, id);
+    end if;
+    if not exists (select 1 from pg_constraint where conname = 'paper_order_posting_transaction_fk') then
+        alter table core.paper_order_posting add constraint paper_order_posting_transaction_fk
+            foreign key (tenant_id, transaction_id) references core.ledger_transaction(tenant_id, id);
+    end if;
 
     if not exists (select 1 from pg_constraint where conname = 'ledger_transaction_fk_sleeve') then
         alter table core.ledger_transaction add constraint ledger_transaction_fk_sleeve

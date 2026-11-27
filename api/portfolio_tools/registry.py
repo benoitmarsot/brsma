@@ -3,7 +3,7 @@ from collections.abc import Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Annotated, Literal, get_type_hints
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic import create_model as create_pydantic_model
@@ -19,6 +19,8 @@ from ledger.service import LedgerService
 from portfolio.catalog import CatalogPatch, SecurityCatalog
 from portfolio.config_dto import AssignmentCreate, Draft, ModelCreate, ModelPatch, Publish, RestrictionCreate, RestrictionPatch
 from portfolio.config_service import PortfolioConfig
+from portfolio.orders_dto import BatchRequest, FillTerms, OrderAction, SimulatedFill
+from portfolio.orders_service import PaperOrders
 from portfolio.valuation_dto import PreviewRequest
 from portfolio.valuation_service import ValuationService
 
@@ -63,6 +65,10 @@ class Operation:
     @property
     def catalog(self) -> SecurityCatalog:
         return SecurityCatalog(self.session, self.principal, self.request_id, audit_context=self.audit_context)
+
+    @property
+    def paper_orders(self) -> PaperOrders:
+        return PaperOrders(self.session, self.principal, self.request_id, audit_context=self.audit_context)
 
 
 @dataclass(frozen=True)
@@ -121,7 +127,8 @@ def tool(scope: str, description: str, *, idempotency: bool = False, additional_
                                 else parameter.default) for parameter in parameters},
         )
         TOOLS[name] = ToolSpec(
-            name, description, scope, additional_scopes, scope in {"accounts:write", "ledger:write", "ledger:reverse"},
+            name, description, scope, additional_scopes,
+            scope in {"accounts:write", "ledger:write", "ledger:reverse"} or scope.startswith("orders:") and scope != "orders:read",
             idempotency, inspect.Signature(parameters), arguments, handler,
         )
         return handler
@@ -413,3 +420,56 @@ def import_catalog_equity(op: Operation, payload: EquityImport) -> BaseModel:
 @tool("ledger:write", "Edit security name, sector, ESG tags, or archival status using its current version.")
 def update_catalog_security(op: Operation, security_id: UUID, payload: CatalogPatch, expected_version: Version) -> BaseModel:
     return op.catalog.patch(security_id, payload, expected_version)
+
+
+@tool("orders:read", "List local paper order batches. No broker receives these orders.")
+def list_paper_batches(op: Operation, limit: Limit = 20, cursor: Cursor = None) -> BaseModel:
+    return op.paper_orders.batches(limit, cursor)
+
+
+@tool("orders:read", "Read a local paper batch and its order blocks, outstanding quantities and approval state.")
+def get_paper_batch(op: Operation, batch_id: UUID) -> BaseModel:
+    return op.paper_orders.detail(batch_id)
+
+
+@tool("orders:read", "List immutable simulated fills and child allocations for a paper batch.")
+def list_paper_fills(op: Operation, batch_id: UUID, limit: Limit = 20, cursor: Cursor = None) -> BaseModel:
+    return op.paper_orders.fills(batch_id, limit, cursor)
+
+
+@tool("orders:read", "Check whether a local paper batch's fills match their ledger postings.")
+def reconcile_paper_batch(op: Operation, batch_id: UUID) -> BaseModel:
+    return op.paper_orders.reconciliation(batch_id)
+
+
+@tool("orders:prepare", "Request an independent approval of exact immutable proposal IDs for local paper trading.", idempotency=True)
+def request_paper_approval(op: Operation, payload: BatchRequest) -> BaseModel:
+    return op.paper_orders.request(payload, op.key)
+
+
+@tool("orders:approve", "Approve or reject a paper batch created by someone else, after reviewing its exact trades.", idempotency=True)
+def decide_paper_approval(op: Operation, batch_id: UUID, decision: Literal["APPROVE", "REJECT"]) -> BaseModel:
+    return op.paper_orders.action(batch_id, OrderAction(action=decision), op.key)
+
+
+@tool("orders:submit", "Queue the caller's independently approved proposal IDs for local paper execution.", idempotency=True)
+def submit_paper_batch(op: Operation, payload: BatchRequest) -> BaseModel:
+    return op.paper_orders.submit(payload, op.key)
+
+
+@tool("orders:submit", "Acknowledge a queued batch in the local simulator. Does not post any fill.", idempotency=True)
+def acknowledge_paper_batch(op: Operation, batch_id: UUID) -> BaseModel:
+    return op.paper_orders.action(batch_id, OrderAction(action="ACKNOWLEDGE"), op.key)
+
+
+@tool("orders:submit", "Cancel the outstanding remainder of a local paper batch. Already posted fills stay posted.", idempotency=True)
+def cancel_paper_batch(op: Operation, batch_id: UUID) -> BaseModel:
+    return op.paper_orders.action(batch_id, OrderAction(action="CANCEL"), op.key)
+
+
+@tool("orders:simulate", "Record an explicitly specified local simulated fill and post its paper ledger allocations.", idempotency=True)
+def record_paper_fill(op: Operation, batch_id: UUID, payload: FillTerms) -> BaseModel:
+    event_id = uuid5(batch_id, f"{op.principal.subject}:{op.key}")
+    return op.paper_orders.fill(batch_id, SimulatedFill.model_validate({
+        **payload.model_dump(mode="json"), "id": event_id,
+    }), op.key)

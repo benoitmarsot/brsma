@@ -33,6 +33,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'rebalance_proposal_pkey') THEN
         ALTER TABLE core.rebalance_proposal ADD CONSTRAINT rebalance_proposal_pkey PRIMARY KEY (id);
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'rebalance_proposal_tenant_uk') THEN
+        ALTER TABLE core.rebalance_proposal ADD CONSTRAINT rebalance_proposal_tenant_uk UNIQUE (tenant_id, id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'paper_order_transaction_uk') THEN
+        ALTER TABLE core.ledger_transaction ADD CONSTRAINT paper_order_transaction_uk UNIQUE (tenant_id, id);
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ledger_transaction_pkey') THEN
         ALTER TABLE core.ledger_transaction ADD CONSTRAINT ledger_transaction_pkey PRIMARY KEY (id);
     END IF;

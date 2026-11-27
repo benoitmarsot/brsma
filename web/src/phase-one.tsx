@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Page } from "./api";
 import { Ledger } from "./ledger";
+import { PaperOrders } from "./paper-orders";
 import { AssignmentsWorkspace, ModelsWorkspace, RestrictionsWorkspace } from "./portfolio-config";
 import { RecordLabel } from "./record-labels";
 import { SecuritiesWorkspace } from "./security-catalog";
@@ -19,9 +20,9 @@ type Account = Named & {
 };
 export type Sleeve = Named & { is_default: boolean };
 type AccountTab = "Sleeves" | "Transactions" | "Holdings" | "Tax lots" | "Audit" | "Assignments" | "Restrictions" | "Drift";
-const sections = ["Accounts", "Households", "Securities", "Models", "Rebalance"] as const;
+const sections = ["Accounts", "Households", "Securities", "Models", "Rebalance", "Orders"] as const;
 
-export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, canWrite, canReadLedger, canWriteLedger }: {
+export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, canWrite, canReadLedger, canWriteLedger, scopes }: {
   api: Api;
   sourceAccount: { id: string } | null;
   sourceProposal: { id: string } | null;
@@ -29,11 +30,13 @@ export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, 
   canWrite: boolean;
   canReadLedger: boolean;
   canWriteLedger: boolean;
+  scopes: ReadonlySet<string>;
 }) {
   const [section, setSection] = useState<typeof sections[number]>("Accounts");
   const [account, setAccount] = useState<Account | null>(null);
   const [sourceError, setSourceError] = useState("");
   const [openedProposal, setOpenedProposal] = useState({ id: "", revision: 0 });
+  const [proposalForOrders, setProposalForOrders] = useState("");
   const selectedId = section === "Accounts" ? account?.id ?? null : null;
 
   useEffect(() => onAccountChange(selectedId), [selectedId, onAccountChange]);
@@ -64,6 +67,7 @@ export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, 
         {sections.map((name) => <button key={name} type="button" aria-pressed={section === name}
           onClick={() => {
             setSection(name); setAccount(null); setSourceError("");
+            if (name === "Orders" && section !== name) setProposalForOrders("");
             if (name === "Rebalance" && section !== name) setOpenedProposal({ id: "", revision: 0 });
           }}>{name}</button>)}
       </nav>
@@ -73,7 +77,11 @@ export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, 
       {section === "Models" && <ModelsWorkspace api={api} canWrite={canWrite} canReadLedger={canReadLedger}
         canWriteLedger={canWriteLedger} />}
       {section === "Rebalance" && <RebalanceWorkspace key={openedProposal.revision} api={api}
-        canPreview={canWrite && canReadLedger} canReadLedger={canReadLedger} sourceProposal={openedProposal.id} />}
+        canPreview={canWrite && canReadLedger} canReadLedger={canReadLedger} sourceProposal={openedProposal.id}
+        onRequestApproval={scopes.has("orders:prepare") ? (id) => {
+          setProposalForOrders(id); setSection("Orders");
+        } : undefined} />}
+      {section === "Orders" && <PaperOrders api={api} scopes={scopes} proposalId={proposalForOrders} />}
       {section === "Accounts" && (account ?
         <AccountWorkspace key={account.id} api={api} account={account} canWrite={canWrite} canReadLedger={canReadLedger}
           onSaved={(saved) => setAccount((current) => current?.id === saved.id ? saved : current)} onBack={() => setAccount(null)} />
