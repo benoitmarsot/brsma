@@ -109,6 +109,12 @@ synthetic data until the host is approved for portfolio data.
 3. Open the [web app](http://localhost:5173) or the
    [interactive API docs](http://127.0.0.1:8000/docs).
 
+The web app follows your system appearance by default. After signing in, open
+your username menu in the top-right corner to switch themes or **Sign out**.
+The theme button offers **Light mode** when the current theme is dark and
+**Dark mode** when it is light. Your browser remembers the choice. Before
+signing in, the same button is available in the top bar.
+
 ## Specifications and roadmap
 
 - [SMA API specification](doc/SMA_TECHNICAL_SPECIFICATION.md): Portfolio and

@@ -63,7 +63,7 @@ export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, 
   }, [api, sourceAccount]);
   return (
     <>
-      <nav className="tab-strip" aria-label="Workspace sections">
+      <nav className="tab-strip folder-tabs" aria-label="Workspace sections">
         {sections.map((name) => <button key={name} type="button" aria-pressed={section === name}
           onClick={() => {
             setSection(name); setAccount(null); setSourceError("");
@@ -71,21 +71,23 @@ export function PhaseOne({ api, sourceAccount, sourceProposal, onAccountChange, 
             if (name === "Rebalance" && section !== name) setOpenedProposal({ id: "", revision: 0 });
           }}>{name}</button>)}
       </nav>
-      {sourceError && <p role="alert">{sourceError}</p>}
-      {section === "Households" && <Households api={api} />}
-      {section === "Securities" && <SecuritiesWorkspace api={api} canRead={canReadLedger} canWrite={canWriteLedger} />}
-      {section === "Models" && <ModelsWorkspace api={api} canWrite={canWrite} canReadLedger={canReadLedger}
-        canWriteLedger={canWriteLedger} />}
-      {section === "Rebalance" && <RebalanceWorkspace key={openedProposal.revision} api={api}
-        canPreview={canWrite && canReadLedger} canReadLedger={canReadLedger} sourceProposal={openedProposal.id}
-        onRequestApproval={scopes.has("orders:prepare") ? (id) => {
-          setProposalForOrders(id); setSection("Orders");
-        } : undefined} />}
-      {section === "Orders" && <PaperOrders api={api} scopes={scopes} proposalId={proposalForOrders} />}
-      {section === "Accounts" && (account ?
-        <AccountWorkspace key={account.id} api={api} account={account} canWrite={canWrite} canReadLedger={canReadLedger}
-          onSaved={(saved) => setAccount((current) => current?.id === saved.id ? saved : current)} onBack={() => setAccount(null)} />
-        : <Accounts api={api} onOpen={setAccount} />)}
+      <div className="folder-tab-content">
+        {sourceError && <p role="alert">{sourceError}</p>}
+        {section === "Households" && <Households api={api} />}
+        {section === "Securities" && <SecuritiesWorkspace api={api} canRead={canReadLedger} canWrite={canWriteLedger} />}
+        {section === "Models" && <ModelsWorkspace api={api} canWrite={canWrite} canReadLedger={canReadLedger}
+          canWriteLedger={canWriteLedger} />}
+        {section === "Rebalance" && <RebalanceWorkspace key={openedProposal.revision} api={api}
+          canPreview={canWrite && canReadLedger} canReadLedger={canReadLedger} sourceProposal={openedProposal.id}
+          onRequestApproval={scopes.has("orders:prepare") ? (id) => {
+            setProposalForOrders(id); setSection("Orders");
+          } : undefined} />}
+        {section === "Orders" && <PaperOrders api={api} scopes={scopes} proposalId={proposalForOrders} />}
+        {section === "Accounts" && (account ?
+          <AccountWorkspace key={account.id} api={api} account={account} canWrite={canWrite} canReadLedger={canReadLedger}
+            onSaved={(saved) => setAccount((current) => current?.id === saved.id ? saved : current)} onBack={() => setAccount(null)} />
+          : <Accounts api={api} onOpen={setAccount} />)}
+      </div>
     </>
   );
 }
@@ -298,16 +300,20 @@ function AccountWorkspace({ api, account, onSaved, onBack, canWrite, canReadLedg
       {editing && account.status === "ACTIVE" && <AccountForm key={`${account.version}:${revision}`} api={api} account={account}
         onSaved={(saved) => { onSaved(saved); setEditing(false); setNotice(`Account ${saved.status === "ARCHIVED" ? "archived" : "saved"}.`); }}
         onRefresh={reload} />}
-      <nav className="tab-strip" aria-label="Account sections">
-        {accountTabs.map((name) => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
-      </nav>
-      {tab === "Sleeves" ? <NamedWorkspace api={api} kind="sleeve" account={account} /> :
-        tab === "Assignments" ? <AssignmentsWorkspace api={api} accountPath={accountPath} canWrite={canConfigure} /> :
-        tab === "Restrictions" ? <RestrictionsWorkspace api={api} accountPath={accountPath}
-          canWrite={canConfigure} canReadLedger={canReadLedger} /> :
-        tab === "Drift" ? (canReadLedger ? <DriftWorkspace api={api} accountPath={accountPath} /> :
-          <Panel title="Valuation and drift"><p>Viewing drift requires ledger read access.</p></Panel>) :
-        <Ledger key={tab} api={api} accountId={account.id} canPost={account.status === "ACTIVE"} tab={tab} />}
+      <div className="account-tab-group">
+        <nav className="tab-strip folder-tabs account-tabs" aria-label="Account sections">
+          {accountTabs.map((name) => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
+        </nav>
+        <div className="folder-tab-content">
+          {tab === "Sleeves" ? <NamedWorkspace api={api} kind="sleeve" account={account} /> :
+            tab === "Assignments" ? <AssignmentsWorkspace api={api} accountPath={accountPath} canWrite={canConfigure} /> :
+            tab === "Restrictions" ? <RestrictionsWorkspace api={api} accountPath={accountPath}
+              canWrite={canConfigure} canReadLedger={canReadLedger} /> :
+            tab === "Drift" ? (canReadLedger ? <DriftWorkspace api={api} accountPath={accountPath} /> :
+              <Panel title="Valuation and drift"><p>Viewing drift requires ledger read access.</p></Panel>) :
+            <Ledger key={tab} api={api} accountId={account.id} canPost={account.status === "ACTIVE"} tab={tab} />}
+        </div>
+      </div>
     </>
   );
 }

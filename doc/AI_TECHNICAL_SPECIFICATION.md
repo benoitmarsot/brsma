@@ -221,6 +221,9 @@ Each tool calls the same application service as the API.
   and cancellation do not post fills. A simulated fill writes to the local
   ledger without contacting a broker. Use `orders:read` to review exact trades,
   allocations, and reconciliation before or after a write.
+  Taxable paper trades use the configured household gains cap and same-security
+  wash-sale guard. Report policy failures rather than proposing a manual ledger
+  entry or a tax-status change as a workaround.
 - **Accounts:** Use UUIDs for detail calls and `limit`/`cursor` for lists.
   Sleeve operations are scoped to `account_id`. Creates take a typed `payload`;
   updates take a typed patch and `expected_version`. Archival is a versioned

@@ -149,8 +149,15 @@ POST-equivalent operations. MCP does not depend on the built-in skill seed.
    paper trading stays disabled: ledger writes check the new reservation table.
    To enable paper orders, set `SMA_PAPER_ORDERS_ENABLED=1` and
    `SMA_PAPER_MAX_SECURITY_WEIGHT` to your chosen account-level limit as a
-   decimal fraction (greater than zero and at most one). Use synthetic IRA
-   accounts; taxable accounts are blocked until tax compliance is implemented.
+   decimal fraction (greater than zero and at most one). Use synthetic accounts.
+   To allow paper orders in taxable accounts, also set
+   `SMA_PAPER_MAX_ANNUAL_REALIZED_GAINS` to a nonnegative USD amount (for
+   example, `1000.00`) and restart the API. This is the annual cap **per
+   household**, not per account. Link taxable accounts and any related IRAs
+   in **Accounts** before generating a proposal. A cap of `0` permits no new
+   positive realized gains; leaving the setting unset keeps taxable paper orders
+   disabled. The setting also activates the same-security guard for manual
+   trades in linked households on this installation.
 2. Grant `orders:read` to paper order reviewers. The proposal owner needs
    `orders:prepare` to request approval and `orders:submit` to queue it. Grant
    `orders:approve` to a separate user. Local acknowledgement requires

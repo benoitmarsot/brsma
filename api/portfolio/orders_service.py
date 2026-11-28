@@ -12,6 +12,7 @@ from auth import require_scope
 from ledger.dto import Buy, Sell
 from ledger.paper import PAPER_SOURCE, check_order_reservation
 from ledger.service import LedgerService, _money
+from ledger.tax_policy import HouseholdTaxPolicy
 from portfolio.common import PortfolioStore
 from portfolio.config_dto import Page
 from portfolio.orders_dto import (
@@ -79,7 +80,7 @@ class PaperOrders(PortfolioStore):
 
     def _lock_accounts(self, proposals: list[Proposal]) -> dict[UUID, dict]:
         rows = self.execute("""
-            SELECT id, version, ledger_version, tax_status, status FROM core.account
+            SELECT id, version, ledger_version, tax_status, status, household_id FROM core.account
             WHERE tenant_id = :tenant AND id = ANY(CAST(:ids AS uuid[])) ORDER BY id FOR UPDATE
         """, ids=[item.current.account_id for item in proposals]).mappings()
         return {row["id"]: dict(row) for row in rows}
@@ -104,9 +105,15 @@ class PaperOrders(PortfolioStore):
         self, proposals: list[Proposal], batch_id: UUID | None = None, *, filling: bool = False,
     ) -> None:
         weight_limit = _max_weight()
+        tax_policy = HouseholdTaxPolicy(self.session, self.principal.tenant_id)
+        tax_policy.lock()
         now = datetime.now(timezone.utc)
         today = now.date()
         accounts = self._lock_accounts(proposals)
+        buys: set[tuple[UUID, UUID]] = set()
+        loss_sales: set[tuple[UUID, UUID]] = set()
+        projected_gains: dict[UUID, Fraction] = {}
+        annual_cap = tax_policy.annual_cap() if any(a["tax_status"] == "TAXABLE" for a in accounts.values()) else None
         for item in proposals:
             account_id = item.current.account_id
             account = accounts[account_id]
@@ -114,8 +121,10 @@ class PaperOrders(PortfolioStore):
                 not filling and account["ledger_version"] != item.current.ledger_version
             ):
                 raise Problem(409, "ORDER_PROPOSAL_STALE", "Account or ledger state changed. Generate a fresh proposal.")
-            if account["tax_status"] != "IRA":
-                raise Problem(503, "TAX_COMPLIANCE_NOT_CONFIGURED", "Only IRA accounts are eligible for local paper trading.")
+            taxable = account["tax_status"] == "TAXABLE"
+            household = account["household_id"]
+            if taxable:
+                household = tax_policy.require_taxable_household(household)
             if item.requires_posted_flow_and_fresh_preview or item.requested_net_cash_flow:
                 raise Problem(422, "SIMULATED_FLOW_NOT_ELIGIBLE", "Post the actual cash event and generate a fresh proposal.")
             if not filling:
@@ -141,8 +150,30 @@ class PaperOrders(PortfolioStore):
                     if outlay and self._settled_cash(account_id, sleeve.sleeve_id, today) < outlay + Fraction(sleeve.minimum_cash or 0):
                         raise Problem(409, "INSUFFICIENT_SETTLED_CASH", "The sleeve cannot fund all buys and its cash floor with settled cash.")
                     self._check_lots(item, sleeve.sleeve_id, today)
+                    if household is not None:
+                        for order in sleeve.orders:
+                            if order.side == "BUY":
+                                buys.add((household, order.security_id))
+                            elif taxable:
+                                gains = projected_gains.get(household, Fraction())
+                                for lot in order.selected_lots:
+                                    if lot.estimated_gain_loss < 0:
+                                        loss_sales.add((household, order.security_id))
+                                    elif lot.estimated_gain_loss > 0:
+                                        gains += Fraction(lot.estimated_gain_loss)
+                                projected_gains[household] = gains
             if any(value > Fraction(item.current.nav) * weight_limit for value in asset_values.values()):
                 raise Problem(422, "CONCENTRATION_LIMIT", "The proposed ending account weights exceed the paper concentration limit.")
+        if buys & loss_sales:
+            raise Problem(409, "PAPER_WASH_SALE_BATCH_CONFLICT", "The batch proposes both a purchase and a taxable loss sale of the same security in one household.")
+        for household, security in buys:
+            tax_policy.check_buy(household, security, today)
+        for household, security in loss_sales:
+            tax_policy.check_loss_sale(household, security, today)
+        if annual_cap is not None:
+            for household, gains in projected_gains.items():
+                if gains and gains > tax_policy.remaining_budget(household, today, annual_cap):
+                    raise Problem(409, "PAPER_TAX_BUDGET_EXCEEDED", "The proposed taxable sales would exceed the household's annual paper gains cap.")
 
     def _check_configuration(self, item: Proposal) -> None:
         account_id = item.current.account_id

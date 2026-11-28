@@ -3,7 +3,7 @@ import hashlib
 import json
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TypeVar
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from accounts.repository import AccountRepository
 from api_dependencies import cursor_serializer
 from api_errors import Problem
 from ledger.paper import check_order_reservation
+from ledger.tax_policy import HouseholdTaxPolicy
 from auth import Principal, require_scope
 
 
@@ -249,6 +250,9 @@ class AccountService:
     def update(self, account_id: UUID, payload: AccountPatch, version: int) -> AccountResponse:
         require_scope(self.principal, "accounts:write")
         with self._write():
+            tax_policy = HouseholdTaxPolicy(self.repository.session, self.principal.tenant_id)
+            if "household_id" in payload.model_fields_set:
+                tax_policy.lock()
             before = self._find(account_id, lock=True)
             if before.version != version:
                 raise Problem(412, "STALE_VERSION", "The account version has changed.")
@@ -259,7 +263,12 @@ class AccountService:
             fields.update(payload.model_dump(exclude_unset=True))
             requested = AccountResponse.model_validate(fields)
             if requested.household_id != before.household_id:
+                check_order_reservation(self.repository.session, self.principal.tenant_id, account_id)
                 self._validate_household(requested.household_id)
+                tax_policy.check_membership_change(
+                    account_id, before.household_id, requested.household_id, datetime.now(timezone.utc).date(),
+                    taxable=before.tax_status == "TAXABLE",
+                )
             if requested.tax_status != before.tax_status and before.ledger_version > 0:
                 raise Problem(409, "TAX_STATUS_LOCKED", "Tax status cannot change after ledger activity.")
             if requested.status == "ARCHIVED":

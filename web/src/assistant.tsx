@@ -281,7 +281,10 @@ export function Assistant({ api, accountId, onOpenAccount, onOpenProposal }: {
             <path d="m9 4 4 4-4 4M3 8h10" />
           </svg>
         </button>
-        <strong title={paneTitle}>{paneTitle}</strong>
+        <div className="assistant-heading">
+          <span className="eyebrow">Assistant</span>
+          <strong title={paneTitle}>{paneTitle}</strong>
+        </div>
         <button type="button" aria-label="New discussion" title="New discussion" disabled={busy} onClick={createDiscussion}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M3 8h10M8 3v10" />
@@ -410,6 +413,11 @@ export function Assistant({ api, accountId, onOpenAccount, onOpenProposal }: {
               </div>
             </>}
           /> : <div className="chat-empty">
+            <svg className="assistant-mark" width="44" height="44" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 3c0 5-2 7-7 7 5 0 7 2 7 7 0-5 2-7 7-7-5 0-7-2-7-7Zm8 11v6m-3-3h6m-2-14v4m-2-2h4" />
+            </svg>
+            <h2>Portfolio assistant</h2>
             {error && <p role="alert">{error}</p>}
             <p className="muted">Select a discussion or start a new one.</p>
           </div>}
@@ -528,7 +536,7 @@ function Transcript({ api, discussion, confirmationRevision, busy, modelsLoading
               if (latestReply && !items.some((entry) => entry.id === latestReply.id)) chronological.push(latestReply);
               return chronological.length ? <ol ref={revealDiscussion}>
                 {chronological.map((entry) => (
-                  <li key={entry.id}>
+                  <li key={entry.id} data-message-role={entry.role}>
                     <strong>{entry.role === "user" ? "You" : entry.role === "assistant" ? "Assistant" : "System"}</strong>
                     {entry.role === "system"
                       ? <div className="chat-system-message">{entry.content}</div>

@@ -544,9 +544,9 @@ price freshness, versions, selected sale lots, projected concentration, and
 settled buy funding. Acknowledgement consumes the local outbox and posts no
 trades. Account reservations run from queueing until completion or cancellation.
 
-- Only IRA accounts are eligible. Proposals with hypothetical cash flows are
-  ineligible. Phase 2's immutable `execution_eligible: false` is not overwritten
-  when the simulator independently validates a batch.
+- Taxable accounts need a household and an explicit annual gains cap. Proposals
+  with hypothetical cash flows are ineligible. Phase 2's immutable
+  `execution_eligible: false` is not overwritten by simulator validation.
 - Simulated settlement is the next weekday (no market holidays). Deposits
   count as settled; buys and withdrawals debit settled cash; paper-sale proceeds
   count on their simulated settlement date. Ordinary sale proceeds and dividends
@@ -556,11 +556,39 @@ trades. Account reservations run from queueing until completion or cancellation.
 - Fills respect approved limit prices, increments, and sale lots. Concentration
   during fills uses the approved snapshot as fixed marks, actual cash and holdings
   after each allocation, and rejects new or worsened breaches. This is not a
-  live market or tax compliance check.
+  live market check.
 - Partial fills allocate proportionally to remaining quantities in tradable
   increments, with stable account and sleeve tie-breaking. No order changes
   holdings before a fill; fills, ledger allocations, and state updates commit
   together. Paper fills cannot be reversed through the ordinary ledger route.
+
+#### Household tax guards for paper trading
+
+- The annual cap counts positive realized gains per lot from unreversed
+  taxable sales in the household ledger, including manual sales. Losses do not
+  offset gains; IRAs do not contribute gains. It resets January 1 based on trade
+  dates. Approval, queueing, and acknowledgement check estimated gains; fills
+  check actual lot proceeds, fees, and basis before posting. The cap applies
+  to paper fills, not manual sales. Batches do not reserve budget: a later fill
+  can be rejected if another sale uses the remaining budget.
+- The wash-sale guard uses the same catalog security and an inclusive window
+  of 30 calendar days on either side of a taxable loss sale. Any unreversed
+  purchase in a linked account, including an IRA, can block a loss sale. A
+  taxable loss sale can block subsequent purchases; purchases are also checked
+  against later sales when posting a backdated event. The guard blocks the
+  entire conflicting trade, not just matching shares, and may block a sale
+  of recently acquired shares even without a separate replacement purchase.
+  When taxable paper trading is configured, manual trades in linked accounts
+  use the same guard. Recorded paper losses still block replacement purchases
+  after the feature is disabled.
+- Trading and relevant membership changes are serialized per tenant. Active
+  loss windows block household moves; recent purchases and current-year taxable
+  sales also prevent moving an already linked account while the tax policy is
+  configured. Checks only use current household membership and data in this
+  ledger. They do not detect outside trades or substantially identical securities
+  with different catalog IDs, adjust basis, or determine tax treatment. See
+  [IRS Publication 550](https://www.irs.gov/publications/p550) for the actual
+  wash-sale rules.
 
 ### Live routing requirements (not implemented)
 

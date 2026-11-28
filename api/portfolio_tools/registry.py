@@ -447,7 +447,7 @@ def request_paper_approval(op: Operation, payload: BatchRequest) -> BaseModel:
     return op.paper_orders.request(payload, op.key)
 
 
-@tool("orders:approve", "Approve or reject a paper batch created by someone else, after reviewing its exact trades.", idempotency=True)
+@tool("orders:approve", "Approve or reject another user's paper batch. Approval checks the household gains cap and wash-sale rules for eligible trades.", idempotency=True)
 def decide_paper_approval(op: Operation, batch_id: UUID, decision: Literal["APPROVE", "REJECT"]) -> BaseModel:
     return op.paper_orders.action(batch_id, OrderAction(action=decision), op.key)
 

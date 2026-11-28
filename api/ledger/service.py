@@ -35,6 +35,7 @@ from ledger.dto import (
 )
 from ledger.repository import LedgerRepository
 from ledger.paper import PAPER_SOURCE, check_order_reservation
+from ledger.tax_policy import HouseholdTaxPolicy
 from portfolio.catalog import SecurityCatalog
 
 
@@ -364,6 +365,9 @@ class LedgerService:
                         raise Problem(409, "REQUEST_IN_PROGRESS", "Retry this request with the same key.")
                     return TransactionResponse.model_validate(replay["response_body"])
 
+                tax_policy = HouseholdTaxPolicy(self.repo.session, self.principal.tenant_id)
+                if paper_batch is None and isinstance(payload, (Buy, Sell, ReversalRequest)):
+                    tax_policy.lock()
                 account = self._account(lock=True)
                 check_order_reservation(self.repo.session, self.principal.tenant_id, self.repo.account_id, paper_batch)
                 if account["status"] != "ACTIVE":
@@ -411,7 +415,14 @@ class LedgerService:
                     effects = self._reverse(original, lots)
                 else:
                     assert not isinstance(payload, ReversalRequest)
-                    effects = self._post(payload, lots, account["tax_status"] == "TAXABLE", consideration=paper_consideration)
+                    taxable = account["tax_status"] == "TAXABLE"
+                    effects = self._post(payload, lots, taxable, consideration=paper_consideration)
+                    if isinstance(payload, (Buy, Sell)):
+                        tax_policy.check_trade(
+                            account["household_id"], payload.security_id, payload.trade_date,
+                            buy=isinstance(payload, Buy), taxable=taxable, paper=paper_batch is not None,
+                            lot_results=[disposal.realized_gain_loss for disposal in effects.disposals],
+                        )
 
                 cash, posted = self.repo.cash_state(event.sleeve_id)
                 if cash != posted:

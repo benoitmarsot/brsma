@@ -41,6 +41,8 @@ CREATE INDEX IF NOT EXISTS ledger_transaction_account_trade_date ON core.ledger_
 CREATE INDEX IF NOT EXISTS ledger_transaction_sleeve_type ON core.ledger_transaction(tenant_id, account_id, sleeve_id, type);
 CREATE INDEX IF NOT EXISTS ledger_transaction_security ON core.ledger_transaction(tenant_id, security_id)
     WHERE security_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ledger_transaction_wash_window
+    ON core.ledger_transaction(tenant_id, security_id, trade_date) WHERE type IN ('BUY', 'SELL');
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_transaction_external_event ON core.ledger_transaction(tenant_id, source, external_event_id)
     WHERE external_event_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_transaction_reverses ON core.ledger_transaction(reverses_id)

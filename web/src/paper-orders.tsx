@@ -56,7 +56,7 @@ export function PaperOrders({ api, scopes, proposalId }: { api: Api; scopes: Rea
     <Panel title="Paper orders" description="Local simulation only. No broker receives these orders. Simulated fills post to the paper ledger.">
       {notice && <p role="status">{notice}</p>}
       {scopes.has("orders:prepare") && <form onSubmit={prepare}><fieldset disabled={pending}>
-        <Field label="Saved proposal IDs" help="Paste up to 100 proposal UUIDs from Rebalance, one per line. Use IRA accounts and no hypothetical cash flows.">
+        <Field label="Saved proposal IDs" help="Paste up to 100 proposal UUIDs from Rebalance, one per line. No hypothetical cash flows. Taxable accounts must be linked to a household and pass the tax checks.">
           {(id) => <textarea id={id} required value={ids} onChange={(event) => setIds(event.target.value)} />}
         </Field>
         <button type="submit" disabled={!valid}>{pending ? "Requesting…" : "Request independent approval"}</button>

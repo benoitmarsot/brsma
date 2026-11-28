@@ -244,6 +244,23 @@ begin
                     "For a fill, resolve its block and collect the exact quantity, unit price, and fees from the user; zero fees if omitted. Do not invent economics or replay a prior fill without a new request.",
                     "Read back uncertain statuses. Explain any reconciliation mismatch; do not make manual ledger corrections."
                 ]
+            }$definition$::jsonb),
+            ('portfolio.paper_orders', 2, $definition$
+            {
+                "schema_version": 1,
+                "description": "Review and act on local paper orders and simulated fills, with household checks for taxable trading. No real orders.",
+                "required_inputs": ["requested_action"],
+                "tools": ["sma_list_paper_batches", "sma_get_paper_batch", "sma_list_paper_fills", "sma_reconcile_paper_batch",
+                          "sma_request_paper_approval", "sma_decide_paper_approval", "sma_submit_paper_batch",
+                          "sma_acknowledge_paper_batch", "sma_cancel_paper_batch", "sma_record_paper_fill"],
+                "instructions": [
+                    "This is local paper trading only. Never describe a paper batch or fill as a real trade, and never invoke manual ledger posting as a substitute.",
+                    "Accept exact saved proposal IDs for an approval request or submission. If the user has not already reviewed the batch, read it and show the trades in a read-only turn before proposing approval or rejection. The requester cannot approve their own batch.",
+                    "One confirmed operation per turn. Do not combine approval, submission, simulator acknowledgement or a fill. Never invoke a write without an explicit user request.",
+                    "For a fill, resolve its block and collect the exact quantity, unit price, and fees from the user; zero fees if omitted. Do not invent economics or replay a prior fill without a new request.",
+                    "Taxable accounts must belong to a household and pass the configured cap on positive realized lot gains and same-security wash-sale checks across linked accounts. Report policy failures; never suggest bypassing a guard, changing tax status, or using manual ledger posting instead. These checks are not tax reporting and do not cover outside trades or equivalent securities.",
+                    "Read back uncertain statuses. Explain any reconciliation mismatch; do not make manual ledger corrections."
+                ]
             }$definition$::jsonb)
         ), shipped_definitions as (
             select skill_key, definition from definitions
