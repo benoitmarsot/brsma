@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { withQuery } from "./api";
 import type { Api, Page } from "./api";
+import { formatDecimal } from "./financial-format";
 import { DetailList, Field, Pages, Panel, Read, Table, formValues, message, useWrite } from "./ui";
 
 type CatalogSecurity = {
@@ -116,7 +117,7 @@ export function SecuritiesWorkspace({ api, canRead, canWrite }: { api: Api; canR
       {(item) => <Panel title={`${item.symbol} — ${item.name}`}>
         <DetailList entries={[
           ["Status", item.status], ["Asset class", item.asset_class], ["Sector", item.sector],
-          ["ESG tags", item.esg_tags.join(", ") || null], ["Quantity increment", item.quantity_increment],
+          ["ESG tags", item.esg_tags.join(", ") || null], ["Quantity increment", formatDecimal(item.quantity_increment)],
         ]} />
         {canWrite && <SecurityEditor key={`${item.id}:${item.version}`} api={api} item={item} onSaved={saved} />}
         <button type="button" className="secondary" onClick={() => setSelected("")}>Close security</button>

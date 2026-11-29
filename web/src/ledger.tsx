@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { withQuery } from "./api";
 import type { Api, Page } from "./api";
+import { formatDecimal, usd } from "./financial-format";
 import type { Sleeve } from "./phase-one";
 import { lotLabel, Picker, RecordLabel, securityLabel, transactionLabel } from "./record-labels";
 import type { Security } from "./record-labels";
@@ -43,7 +44,6 @@ type Audit = {
 };
 type LedgerTab = "Transactions" | "Holdings" | "Tax lots" | "Audit";
 
-const usd = (value: string | null) => value === null ? null : `${value} USD`;
 const displayDateTime = (value: string) => new Date(value).toLocaleString();
 const moneyPattern = "[0-9]{1,20}(\\.[0-9]{1,8})?";
 const unitsPattern = "[0-9]{1,16}(\\.[0-9]{1,12})?";
@@ -122,7 +122,7 @@ function Transactions({ api, path, canPost }: { api: Api; path: string; canPost:
           <Pages<LedgerPage<Transaction>> key={revision} api={api} url={withQuery(base, query)}>
             {({ items, ledger_version }) => <><p className="muted">Ledger version {ledger_version}</p>
               <Table headings={["Trade date", "Event", "Amount", "Units", "Action"]} rows={items.map((event) => ({
-                id: event.id, cells: [event.trade_date, event.type, usd(event.amount), event.quantity,
+                id: event.id, cells: [event.trade_date, event.type, usd(event.amount), formatDecimal(event.quantity),
                   <button type="button" className="secondary" onClick={() => setSelected(event.id)}>Details</button>],
               }))} />
             </>}
@@ -138,7 +138,7 @@ function Transactions({ api, path, canPost }: { api: Api; path: string; canPost:
               ["Type", event.type], ["Trade date", event.trade_date],
               ["Sleeve", <RecordLabel api={api} kind="sleeve" id={event.sleeve_id} accountPath={path} />],
               ["Security", event.security_id && <RecordLabel api={api} kind="security" id={event.security_id} accountPath={path} />],
-              ["Amount", usd(event.amount)], ["Quantity", event.quantity], ["Unit price", usd(event.unit_price)],
+              ["Amount", usd(event.amount)], ["Quantity", formatDecimal(event.quantity)], ["Unit price", usd(event.unit_price)],
               ["Fees", usd(event.fees)], ["Lot method", event.lot_method], ["Source", event.source], ["External event ID", event.external_event_id],
               ["Reverses transaction", event.reverses_id && <RecordLabel api={api} kind="transaction" id={event.reverses_id} accountPath={path} />],
               ["Reason", event.reason], ["Recorded at", displayDateTime(event.recorded_at)],
@@ -148,7 +148,7 @@ function Transactions({ api, path, canPost }: { api: Api; path: string; canPost:
             ]} />
             <h3>Cash entries</h3>
             <Table headings={["Signed amount", "Currency"]} rows={event.cash_entries.map((entry) => ({
-              id: entry.id, cells: [entry.signed_amount, entry.currency],
+              id: entry.id, cells: [formatDecimal(entry.signed_amount), entry.currency],
             }))} />
             <h3>Lot disposals</h3>
             <Disposals api={api} path={path} rows={event.disposals} />
@@ -186,7 +186,7 @@ function TradePrice({ api, url }: { api: Api; url: string }) {
         value={manualPrice ?? trade?.price ?? ""} onChange={(event) => setManualPrice(event.target.value)} required />
       {url && !result && <p className="muted" role="status">Looking up the latest price...</p>}
       {result && "error" in result && <p role="status">Enter a price manually. {result.error}</p>}
-      {trade && <p className="muted">Alpaca IEX last trade: ${trade.price} at {displayDateTime(trade.as_of)}</p>}
+      {trade && <p className="muted">Alpaca IEX last trade: ${formatDecimal(trade.price)} at {displayDateTime(trade.as_of)}</p>}
     </>}
   </Field>;
 }
@@ -409,12 +409,12 @@ function Holdings({ api, path }: { api: Api; path: string }) {
     <Filters api={api} path={path} fields={[]} onApply={setQuery} />
     <Pages<HoldingsPage> api={api} url={withQuery(`${path}/holdings`, query)}>
       {({ items, cash_balance, currency, ledger_version }) => <>
-        <DetailList entries={[["Total cash", `${cash_balance} ${currency}`], ["Ledger version", ledger_version]]} />
+        <DetailList entries={[["Total cash", `${formatDecimal(cash_balance)} ${currency}`], ["Ledger version", ledger_version]]} />
         <Table headings={["Sleeve", "Security", "Units", "Adjusted cost basis"]} rows={items.map((row) => ({
           id: row.id, cells: [
             <RecordLabel api={api} kind="sleeve" id={row.sleeve_id} accountPath={path} />,
             <RecordLabel api={api} kind="security" id={row.security_id} accountPath={path} />,
-            row.quantity, usd(row.adjusted_cost_basis),
+            formatDecimal(row.quantity), usd(row.adjusted_cost_basis),
           ],
         }))} />
       </>}
@@ -432,7 +432,7 @@ function TaxLots({ api, path }: { api: Api; path: string }) {
         {({ items, ledger_version }) => <><p className="muted">Ledger version {ledger_version}</p>
           <Table headings={["Acquired", "Security", "Remaining units", "Remaining basis", "Action"]} rows={items.map((lot) => ({
             id: lot.id, cells: [lot.acquired_date, <RecordLabel api={api} kind="security" id={lot.security_id} accountPath={path} />,
-              lot.remaining_quantity, usd(lot.remaining_cost_basis),
+              formatDecimal(lot.remaining_quantity), usd(lot.remaining_cost_basis),
               <button type="button" className="secondary" onClick={() => setSelected(lot.id)}>Details</button>],
           }))} />
         </>}
@@ -449,7 +449,7 @@ function TaxLots({ api, path }: { api: Api; path: string }) {
             ["Opening transaction", <RecordLabel api={api} kind="transaction" id={lot.opening_transaction_id} accountPath={path} />],
             ["Opening reversal", lot.opening_reversed_by_transaction_id && <RecordLabel api={api} kind="transaction"
               id={lot.opening_reversed_by_transaction_id} accountPath={path} />],
-            ["Original quantity", lot.original_quantity], ["Remaining quantity", lot.remaining_quantity],
+            ["Original quantity", formatDecimal(lot.original_quantity)], ["Remaining quantity", formatDecimal(lot.remaining_quantity)],
             ["Original basis", usd(lot.original_cost_basis)], ["Remaining basis", usd(lot.remaining_cost_basis)], ["Ledger version", lot.ledger_version],
           ]} />
           <h3>Disposals</h3>
@@ -465,7 +465,7 @@ function Disposals({ api, path, rows, showEvents = false }: { api: Api; path: st
   return <Table headings={[...(!showEvents ? ["Lot"] : []), "Units", "Removed basis", "Net proceeds", "Gain/loss", "Holding period",
     ...(showEvents ? ["Sell transaction", "Reversal"] : [])]} rows={rows.map((row) => ({
     id: row.id, cells: [...(!showEvents ? [<RecordLabel api={api} kind="tax lot" id={row.tax_lot_id} accountPath={path} />] : []),
-      row.quantity, usd(row.basis_removed), usd(row.net_proceeds), usd(row.realized_gain_loss), row.holding_period_class,
+      formatDecimal(row.quantity), usd(row.basis_removed), usd(row.net_proceeds), usd(row.realized_gain_loss), row.holding_period_class,
       ...(showEvents ? [row.sell_transaction_id, row.reversed_by_transaction_id].map((id) =>
         id && <RecordLabel api={api} kind="transaction" id={id} accountPath={path} />) : [])],
   }))} />;

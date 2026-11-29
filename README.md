@@ -115,6 +115,10 @@ The theme button offers **Light mode** when the current theme is dark and
 **Dark mode** when it is light. Your browser remembers the choice. Before
 signing in, the same button is available in the top bar.
 
+Financial values in the web interface are rounded to two decimal places for
+display. Calculations, editable inputs, and raw technical records keep their
+existing precision.
+
 ## Specifications and roadmap
 
 - [SMA API specification](doc/SMA_TECHNICAL_SPECIFICATION.md): Portfolio and

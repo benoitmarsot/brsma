@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Page } from "./api";
+import { formatDecimal, usd } from "./financial-format";
 import { RecordLabel, dateTime } from "./record-labels";
 import { DetailList, Field, Pages, Panel, Read, Table, formValues, useWrite } from "./ui";
 
@@ -114,15 +115,15 @@ function BatchView({ api, scopes, batch, onChanged }: {
         ["Proposal IDs", <ul>{batch.proposal_ids.map((id) => <li key={id} className="wrap">{id}</li>)}</ul>],
       ]} />
       {batch.blocks.map((block) => <details className="subpanel" key={block.id} open>
-        <summary>{block.side} {block.symbol} · limit {block.limit_price} USD</summary>
-        <DetailList entries={[["Block ID", <span className="wrap">{block.id}</span>], ["Quantity increment", block.quantity_increment]]} />
+        <summary>{block.side} {block.symbol} · limit {usd(block.limit_price)}</summary>
+        <DetailList entries={[["Block ID", <span className="wrap">{block.id}</span>], ["Quantity increment", formatDecimal(block.quantity_increment)]]} />
         <Table headings={["Account", "Sleeve", "Approved", "Filled", "Remaining lots"]} rows={block.orders.map((child) => ({
           id: child.id, cells: [
             <RecordLabel api={api} kind="account" id={child.account_id} />,
             <RecordLabel api={api} kind="sleeve" id={child.sleeve_id} accountPath={`/accounts/${child.account_id}`} />,
-            child.quantity, child.filled_quantity,
+            formatDecimal(child.quantity), formatDecimal(child.filled_quantity),
             child.remaining_lots.length ? <details><summary>{child.remaining_lots.length} lots</summary><ul>
-              {child.remaining_lots.map((lot) => <li key={lot.lot_id} className="wrap">{lot.lot_id}: {lot.quantity}</li>)}
+              {child.remaining_lots.map((lot) => <li key={lot.lot_id} className="wrap">{lot.lot_id}: {formatDecimal(lot.quantity)}</li>)}
             </ul></details> : null,
           ],
         }))} />
@@ -156,12 +157,12 @@ function BatchView({ api, scopes, batch, onChanged }: {
             id: fill.id, cells: [
               <span className="wrap">{fill.id}</span>,
               batch.blocks.filter((block) => block.id === fill.block_id).map((block) => `${block.side} ${block.symbol}`).join(""),
-              fill.trade_date, fill.settle_date, fill.quantity,
-              fill.unit_price, fill.consideration, fill.fees,
+              fill.trade_date, fill.settle_date, formatDecimal(fill.quantity),
+              formatDecimal(fill.unit_price), formatDecimal(fill.consideration), formatDecimal(fill.fees),
               <details><summary>{fill.allocations.length} allocations</summary><ul>{fill.allocations.map((item) =>
                 <li key={item.child_id} className="wrap">
-                  <RecordLabel api={api} kind="account" id={item.account_id} />: {item.quantity} units, {item.consideration} USD,
-                  {" "}{item.fees} fee · ledger transaction {item.transaction_id}
+                  <RecordLabel api={api} kind="account" id={item.account_id} />: {formatDecimal(item.quantity)} units, {usd(item.consideration)},
+                  {" "}{formatDecimal(item.fees)} fee · ledger transaction {item.transaction_id}
                 </li>)}</ul></details>,
             ],
           }))} />}
@@ -188,7 +189,7 @@ function FillForm({ api, batch, onSaved }: { api: Api; batch: Batch; onSaved: ()
         onChange={(event) => setBlockId(event.target.value)}>
         <option value="">Choose a block</option>
         {open.map((block) => <option key={block.id} value={block.id}>
-          {block.side} {block.symbol} · limit {block.limit_price}
+          {block.side} {block.symbol} · limit {formatDecimal(block.limit_price)}
         </option>)}
       </select>}</Field>
       <Field label="Fill quantity">{(id) => <input id={id} name="quantity" required pattern={units} inputMode="decimal" />}</Field>

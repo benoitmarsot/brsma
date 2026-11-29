@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Page } from "./api";
+import { formatDecimal, formatPercent, usd } from "./financial-format";
 import { assignmentName } from "./portfolio-config";
 import type { Assignment } from "./portfolio-config";
 import { RecordLabel, dateTime } from "./record-labels";
@@ -49,9 +50,6 @@ const labels: Record<string, string> = {
   RESIDUAL_DRIFT: "Residual drift is outside tolerance", PRICE_STALE: "Stale price",
   ALPACA_IEX_LATEST_TRADE: "Alpaca IEX latest trade", ESG_TAG: "ESG tag",
 };
-const percent = (weight: string | null) => weight === null ? null :
-  Number(weight).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 6 });
-const usd = (amount: string | null) => amount === null ? null : `${amount.replace(/(\.\d{2}\d*?)0+$/, "$1")} USD`;
 const cashFlowPattern = "-?[0-9]{1,20}(\\.[0-9]{1,8})?";
 const uuidPattern = "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}";
 
@@ -85,9 +83,9 @@ function SleeveWeights({ sleeve }: { sleeve: SleeveDrift }) {
     <Table headings={["Asset", "Quantity", "Value", "Actual", "Master target", "Master drift",
       "Effective target", "Effective drift", "Tolerance", "Notes"]}
       rows={sleeve.assets.map((asset) => ({ id: asset.security_id ?? "cash", cells: [
-        asset.symbol ?? "Cash", asset.quantity, usd(asset.asset_value), percent(asset.actual_weight),
-        percent(asset.master_target_weight), percent(asset.drift), percent(asset.effective_target_weight),
-        percent(asset.effective_drift), percent(asset.tolerance),
+        asset.symbol ?? "Cash", formatDecimal(asset.quantity), usd(asset.asset_value), formatPercent(asset.actual_weight),
+        formatPercent(asset.master_target_weight), formatPercent(asset.drift), formatPercent(asset.effective_target_weight),
+        formatPercent(asset.effective_drift), formatPercent(asset.tolerance),
         [asset.unmodeled_holding && "Unmodeled holding", asset.restriction_ids.length > 0 && "Buy restricted",
           asset.outside_tolerance && "Outside master tolerance",
           asset.outside_effective_tolerance && "Outside effective tolerance"].filter(Boolean).join("; ") || null,
@@ -238,12 +236,12 @@ function ProposalView({ api, proposal, onRequestApproval }: {
         ["Cash floor", usd(sleeve.minimum_cash)], ["Residual cash", usd(sleeve.residual_cash)]]} />
       <Table headings={["Trade", "Security", "Quantity", "Price", "Estimated value", "Estimated gain / loss", "Lots"]}
         rows={sleeve.orders.map((order) => ({ id: `${order.side}:${order.security_id}`, cells: [
-          label(order.side), symbol(order.security_id), order.quantity, usd(order.price), usd(order.estimated_value),
+          label(order.side), symbol(order.security_id), formatDecimal(order.quantity), usd(order.price), usd(order.estimated_value),
           usd(order.estimated_gain_loss), order.selected_lots.length ? <details>
             <summary>{order.selected_lots.length} selected</summary>
             <ul>{order.selected_lots.map((lot) => <li key={lot.lot_id}>
               <span className="wrap">{lot.lot_id}</span>
-              {`: sell ${lot.quantity} · basis ${usd(lot.estimated_basis)} · proceeds ${usd(lot.estimated_proceeds)} · gain/loss ${usd(lot.estimated_gain_loss)}`}
+              {`: sell ${formatDecimal(lot.quantity)} · basis ${usd(lot.estimated_basis)} · proceeds ${usd(lot.estimated_proceeds)} · gain/loss ${usd(lot.estimated_gain_loss)}`}
             </li>)}</ul>
           </details> : null,
         ] }))} />

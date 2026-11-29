@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Page } from "./api";
+import { formatDecimal } from "./financial-format";
 import type { Security } from "./record-labels";
 import { Picker, RecordLabel, dateTime, securityLabel } from "./record-labels";
 import { AlpacaImport } from "./security-catalog";
@@ -135,7 +136,7 @@ function ModelVersions({ api, model, canWrite, canReadLedger, canWriteLedger }: 
             <Table headings={["Asset", "Target", "Tolerance"]} rows={detail.allocations.map((item) => ({
               id: item.security_id ?? "cash",
               cells: [<AllocationLabel api={api} canReadLedger={canReadLedger} asset={item.security_id} />,
-                item.target_weight, item.tolerance],
+                formatDecimal(item.target_weight), formatDecimal(item.tolerance)],
             }))} />
           </Panel>}
       </Read>}
@@ -255,7 +256,8 @@ export function AssignmentsWorkspace({ api, accountPath, canWrite }: { api: Api;
       {path && <Pages<Page<Assignment>> key={`${path}:${revision}`} api={api} url={path}>
         {({ items }) => <Table headings={["Model version", "Assigned", "Cash floor amount", "Cash floor weight", "Status"]}
           rows={items.map((item) => ({ id: item.id, cells: [assignmentName(item), dateTime(item.assigned_at),
-            item.minimum_cash_amount, item.minimum_cash_weight, item.superseded_at ? `Superseded ${dateTime(item.superseded_at)}` : "Current",
+            formatDecimal(item.minimum_cash_amount), formatDecimal(item.minimum_cash_weight),
+            item.superseded_at ? `Superseded ${dateTime(item.superseded_at)}` : "Current",
           ] }))} />}
       </Pages>}
     </Panel>

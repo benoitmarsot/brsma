@@ -1,0 +1,16 @@
+{
+  "name": "brsma-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:headed": "playwright test --headed",
+    "report": "node scripts/build-grid.mjs",
+    "qa": "playwright test; node scripts/build-grid.mjs",
+    "show-report": "playwright show-report results/latest/html"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
+}
