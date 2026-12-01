@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 // Builds the QA results grid from Playwright's JSON report. Deterministic: no AI, no network.
 //   node scripts/build-grid.mjs [path/to/results.json]
 // Writes results/RESULTS.md, results/results.csv, appends results/history.csv and archives the

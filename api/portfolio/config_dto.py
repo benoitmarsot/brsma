@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from decimal import Decimal
 from typing import Annotated, Generic, Literal, TypeVar
 from uuid import UUID

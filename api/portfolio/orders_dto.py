@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal

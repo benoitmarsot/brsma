@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import re
 from typing import Annotated
 from uuid import UUID

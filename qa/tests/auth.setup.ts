@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { test as setup } from "@playwright/test";
 import { USERS, authFile, signIn } from "./fixtures";
 

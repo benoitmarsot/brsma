@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import json
 import os
 from http.client import HTTPException

@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Editor, editorViewCtx, editorViewOptionsCtx, rootCtx } from "@milkdown/kit/core";

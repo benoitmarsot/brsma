@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal

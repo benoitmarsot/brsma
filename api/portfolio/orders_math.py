@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from datetime import date, timedelta
 from fractions import Fraction
 

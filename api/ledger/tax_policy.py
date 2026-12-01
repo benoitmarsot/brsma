@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import os
 from datetime import date, timedelta
 from decimal import Decimal

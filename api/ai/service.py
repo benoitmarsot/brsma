@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import TypeVar

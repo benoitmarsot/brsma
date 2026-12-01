@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from accounts import ACCOUNTS_PATH
 
 

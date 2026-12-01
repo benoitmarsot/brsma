@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import hashlib
 import os
 from collections.abc import Iterator

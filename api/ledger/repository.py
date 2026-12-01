@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import json
 from collections.abc import Sequence
 from datetime import datetime

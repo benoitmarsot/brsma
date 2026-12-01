@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { API_URL, expect, test } from "./fixtures";
 
 const MCP_URL = process.env.QA_MCP_URL;

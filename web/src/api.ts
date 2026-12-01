@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 export type Api = {
   <T>(path: string, options?: RequestInit): Promise<T>;
   stream(path: string, options: RequestInit): Promise<ReadableStream<Uint8Array>>;

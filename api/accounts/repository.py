@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID

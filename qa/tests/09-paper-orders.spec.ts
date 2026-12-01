@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { assign, createAccount, dec, expect, panel, post, publishedModel, scrollUntil, section, test } from "./fixtures";
 import type { Api } from "./fixtures";
 import type { Page } from "@playwright/test";

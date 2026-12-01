@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { RUN_ID, expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 

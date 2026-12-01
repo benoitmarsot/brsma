@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { accountTab, createAccount, dec, expect, isoDate, mul, openAccount, panel, post, test } from "./fixtures";
 import type { Api } from "./fixtures";
 import type { Page } from "@playwright/test";

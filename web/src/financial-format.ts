@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 const decimal = new Intl.NumberFormat(undefined, { ...digits, useGrouping: false });
 const percent = new Intl.NumberFormat(undefined, { ...digits, style: "percent" });

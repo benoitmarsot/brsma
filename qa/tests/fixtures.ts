@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { test as base, expect } from "@playwright/test";
 import type { APIResponse, Browser, BrowserContext, Locator, Page } from "@playwright/test";
 

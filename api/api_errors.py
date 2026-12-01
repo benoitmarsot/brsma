@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from http import HTTPStatus
 
 from fastapi import Request

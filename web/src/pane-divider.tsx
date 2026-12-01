@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { useRef } from "react";
 
 type Props = {

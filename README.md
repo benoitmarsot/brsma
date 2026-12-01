@@ -119,6 +119,14 @@ Financial values in the web interface are rounded to two decimal places for
 display. Calculations, editable inputs, and raw technical records keep their
 existing precision.
 
+## Quality assurance
+
+The Playwright QA suite exercises the application through the browser and API.
+See the [QA method and coverage](doc/QA.md) for how the suite works, what it
+covers, and a sample results summary. The [QA guide](qa/README.md) explains
+prerequisites and how to run it; the [latest results grid](qa/results/RESULTS.md)
+shows case-by-case outcomes.
+
 ## Specifications and roadmap
 
 - [SMA API specification](doc/SMA_TECHNICAL_SPECIFICATION.md): Portfolio and

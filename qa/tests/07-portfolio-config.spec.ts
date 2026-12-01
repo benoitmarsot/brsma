@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { accountTab, createAccount, expect, openAccount, panel, publishedModel, assign, qaName, section, test } from "./fixtures";
 import type { Api } from "./fixtures";
 import type { Locator } from "@playwright/test";

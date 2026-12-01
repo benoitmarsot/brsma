@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import inspect
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext

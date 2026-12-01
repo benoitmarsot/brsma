@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import logging
 from decimal import Decimal
 from fractions import Fraction

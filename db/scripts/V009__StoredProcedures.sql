@@ -1,3 +1,5 @@
+-- Author: benoitmarsot
+
 SET ROLE ${DB_SMA_USERNAME};
 SET search_path TO public;
 

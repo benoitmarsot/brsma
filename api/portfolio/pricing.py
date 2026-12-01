@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import os
 import re
 from dataclasses import dataclass

@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { accountTab, createAccount, expect, openAccount, panel, post, qaName, section, test } from "./fixtures";
 
 test.describe("Accounts", () => {

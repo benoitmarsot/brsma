@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from threading import Lock
 from time import monotonic
 from uuid import UUID

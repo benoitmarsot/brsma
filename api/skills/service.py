@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator

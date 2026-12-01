@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import builtins
 import hashlib
 import json

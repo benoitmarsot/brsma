@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from typing import Annotated, Generic, Literal, TypeVar
 from uuid import UUID
 

@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { expect, panel, qaName, scrollUntil, section, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 

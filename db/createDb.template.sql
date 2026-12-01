@@ -1,3 +1,5 @@
+-- Author: benoitmarsot
+
 -- Create user only if it doesn't exist
 \ifnot SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = '${DB_SMA_USERNAME}';
     CREATE USER ${DB_SMA_USERNAME} WITH ENCRYPTED PASSWORD '${DB_SMA_PASSWORD}';

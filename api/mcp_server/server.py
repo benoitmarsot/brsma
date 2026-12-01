@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import inspect
 import os
 from collections.abc import Sequence

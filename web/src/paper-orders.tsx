@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Page } from "./api";

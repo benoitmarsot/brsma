@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import type { Api } from "./api";

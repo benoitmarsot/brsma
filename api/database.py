@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import os
 from pathlib import Path
 

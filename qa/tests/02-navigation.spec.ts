@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { accountTab, createAccount, expect, openAccount, panel, section, test } from "./fixtures";
 
 test.describe("Workspace navigation", () => {

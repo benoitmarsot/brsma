@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import Keycloak from "keycloak-js";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";

@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { defineConfig, devices } from "@playwright/test";
 
 // One id per execution; workers inherit it so every record created in a run shares the prefix.

@@ -1,3 +1,5 @@
+// Author: benoitmarsot
+
 import { API_URL, USERS, expect, password, signIn, test } from "./fixtures";
 
 test.describe("Authentication and session", () => {

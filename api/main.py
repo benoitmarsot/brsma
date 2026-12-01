@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from uuid import uuid4

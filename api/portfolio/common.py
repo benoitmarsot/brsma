@@ -1,3 +1,5 @@
+# Author: benoitmarsot
+
 import hashlib
 import json
 from collections.abc import Callable
