@@ -6,6 +6,16 @@ remaining cost basis of each tax lot, and the transactions behind those balances
 The [built-in AI assistant](#ai-assistant) lets you work with that same ledger
 from a conversation.
 
+![BR-SMA portfolio workspace with the AI assistant](doc/images/interface.png)
+
+**Stack:** React, TypeScript, and Vite frontend; Python and FastAPI backend;
+PostgreSQL persistence; Keycloak authentication. The assistant and REST API use
+the same portfolio services.
+
+**Quality:** Playwright end-to-end QA covers browser workflows and API contracts,
+and verifies persisted outcomes. See the [QA method and coverage](doc/QA.md),
+[test plan](qa/PLAN.md), and [run instructions](qa/README.md).
+
 ## What you can do today
 
 - **Manage portfolios:** Create households, taxable and IRA accounts, and
